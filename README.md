@@ -10,7 +10,7 @@ websites. That keeps the program itself at about 4 MB, while Microsoft keeps the
 
 ## Features
 
-- **Tabs** in the title bar, with a > button for more pages when they don't fit. The memory saver keeps three
+- **Tabs** The memory saver keeps three
   background tabs loaded, preferring the ones you keep coming back to, plus any that play sound, download something or
   hold a form you filled in or sent. The others load again when you open them.
 - **Address bar** that opens addresses, searches DuckDuckGo for everything else, and suggests searches as you type.
