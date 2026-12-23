@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Home Tab</title>
+<style>
+  :root { color-scheme: dark; --card: .55; --blur: 0px; --glass: rgb(20 26 38 / .62); --line: rgb(255 255 255 / .14); --accent: #8ab4f8; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100vh; overflow: hidden; color: #fff; background: #0e1420; font: 14px "Segoe UI Variable Text", "Segoe UI", sans-serif; user-select: none; }
+  #wallpaper { position: fixed; inset: -60px; filter: blur(var(--blur)); background: radial-gradient(80% 90% at 20% 10%, #39527e, transparent), radial-gradient(70% 80% at 90% 90%, #6b3f63, transparent), #111a2b; background-size: cover; background-position: center; }
+  button { border: 0; background: none; color: inherit; font: inherit; border-radius: 8px; }
+  button:hover { background: rgb(255 255 255 / .14); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+
+  body > main { position: relative; height: 100%; overflow: auto; padding: 44px 28px 76px; scrollbar-color: rgb(255 255 255 / .3) transparent; }
+  #search { position: relative; width: min(620px, 100%); margin: 0 auto 38px; }
+  #pill { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 18px 0 10px; border: 1px solid var(--line); border-radius: 24px; background: var(--glass); backdrop-filter: blur(14px); }
+  #pill:focus-within { border-color: var(--accent); }
+  #duck { width: 30px; height: 30px; border-radius: 50%; background: #fff; fill: #de5833; stroke: none; }
+  #query { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: inherit; font-size: 16px; user-select: text; }
+  #query::placeholder { color: rgb(255 255 255 / .75); }
+  #found { position: absolute; z-index: 2; inset: 54px 0 auto; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--line); border-radius: 16px; background: #1b2333; }
+  #found li { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 12px; border-radius: 10px; }
+  #found li:hover, #found li[aria-selected=true] { background: rgb(255 255 255 / .12); }
+  #found span { flex: 1; }
+  #found img { flex: none; width: 16px; height: 16px; }
+  #found .drop { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; }
+  #found .drop:hover { background: rgb(255 255 255 / .18); }
+
+  #grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: min(900px, 100%); margin: 0 auto; }
+  @media (max-width: 640px) { #grid { grid-template-columns: 1fr; } }
+  .tile { display: flex; height: 92px; padding: 0; overflow: hidden; border-radius: 14px; text-align: left; background: rgb(20 26 38 / var(--card)); transition: transform .12s; }
+  .tile:hover { transform: translateY(-2px); background: rgb(38 48 68 / var(--card)); }
+  @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
+  .tile.drop { box-shadow: -4px 0 0 var(--accent); }
+  .mark { display: grid; place-items: center; flex: none; width: 92px; height: 100%; font-size: 32px; font-weight: 600; text-shadow: 0 1px 3px rgb(0 0 0 / .5); }
+  .mark img { width: 48px; height: 48px; padding: 7px; border-radius: 12px; background: #fff; object-fit: contain; }
+  .mark img[src$='#logo'] { padding: 2px; border-radius: 0; background: none; }
+  .info { align-self: center; min-width: 0; padding: 0 16px; text-shadow: 0 1px 3px rgb(0 0 0 / .6); }
+  .info b { display: block; overflow: hidden; font-size: 16px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .info span { display: -webkit-box; overflow: hidden; margin-top: 3px; font-size: 13px; line-height: 1.35; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #add { display: grid; place-items: center; border: 1px dashed rgb(255 255 255 / .4); }
+  #add svg { width: 24px; height: 24px; }
+  #settings { position: fixed; right: 20px; bottom: 20px; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--glass); backdrop-filter: blur(14px); }
+  #settings:hover { background: rgb(60 72 98 / .8); }
+  #settings svg { width: 20px; height: 20px; }
+
+  #menu { position: fixed; z-index: 5; min-width: 190px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: #1b2333; box-shadow: 0 8px 28px rgb(0 0 0 / .5); }
+  #menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 12px; text-align: left; }
+  #notice { position: fixed; z-index: 6; bottom: 20px; left: 50%; translate: -50%; max-width: 80%; padding: 10px 18px; border-radius: 12px; background: #1b2333; border: 1px solid var(--line); }
+
+  dialog { width: min(520px, 92vw); max-height: 88vh; padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: #1b2333; color: #fff; }
+  dialog::backdrop { background: rgb(0 0 0 / .5); }
+  h2 { margin: 0 0 16px; font-size: 20px; font-weight: 600; }
+  label { display: grid; gap: 5px; margin-bottom: 13px; color: #c8d0de; }
+  label.check { display: flex; align-items: center; gap: 9px; }
+  input[type=text], input[type=url], input[type=password], select, textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: #0f1624; color: #fff; font: inherit; user-select: text; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .row > label { flex: 1; }
+  .end { justify-content: end; margin-top: 14px; }
+  .btn { padding: 8px 15px; background: rgb(255 255 255 / .12); }
+  .main { background: #a8c7fa; color: #062e6f; font-weight: 600; }
+  .main:hover { background: #c2d8fc; }
+  .hint { min-height: 19px; margin: 0 0 12px; color: #aab4c5; font-size: 13px; }
+  #books { width: min(720px, 94vw); }
+  #tree { max-height: 52vh; margin: 14px 0; overflow: auto; }
+  #tree ul { margin: 0; padding-left: 20px; list-style: none; }
+  #tree > ul { padding: 0; }
+  #tree .item { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 8px; }
+  #tree .item:hover { background: rgb(255 255 255 / .07); }
+  #tree .item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #tree img { flex: none; width: 16px; height: 16px; }
+  #tree button { padding: 5px 9px; color: #c8d0de; }
+</style>
+<!-- icons.svg -->
+<div id="wallpaper"></div>
+<main>
+    <form id="search">
+      <div id="pill"><svg id="duck" aria-hidden="true"><use href="#i-duckduckgo"/></svg><input id="query" aria-label="Search DuckDuckGo or enter an address" placeholder="Search DuckDuckGo or enter an address" autocomplete="off" spellcheck="false"></div>
+      <ul id="found" role="listbox" aria-label="Suggestions" hidden></ul>
+    </form>
+    <div id="grid"></div>
+  </main>
+  <button id="settings" title="Settings and wallpaper" aria-label="Settings and wallpaper"><svg><use href="#i-gear"/></svg></button>
+<div id="menu" role="menu" hidden></div>
+<div id="notice" role="status" hidden></div>
+
+<dialog id="tile" aria-labelledby="tileHead"><form method="dialog">
+  <h2 id="tileHead"></h2>
+  <label>Address<input type="text" name="url" required spellcheck="false"></label>
+  <p class="hint" id="tileHint" role="status"></p>
+  <label>Title<input type="text" name="title" required maxlength="80"></label>
+  <label>Description<textarea name="description" rows="2" maxlength="200"></textarea></label>
+  <label>Color<input type="color" name="color"></label>
+  <div class="row end"><button type="button" class="btn" id="read">Read from site</button><button type="button" class="btn" data-close>Cancel</button><button class="btn main">Save</button></div>
+</form></dialog>
+
+<dialog id="books" aria-labelledby="booksHead">
+  <h2 id="booksHead">Bookmarks</h2>
+  <div class="row"><button class="btn" id="newBook">Add bookmark</button><button class="btn" id="newFolder">Add folder</button><button class="btn" id="import">Import HTML</button><button class="btn" id="export">Export HTML</button><input type="file" id="importFile" accept=".html,.htm" hidden></div>
+  <div id="tree"></div>
+  <div class="row end"><button class="btn main" data-close>Done</button></div>
+</dialog>
+
+<dialog id="book" aria-labelledby="bookHead"><form method="dialog">
+  <h2 id="bookHead"></h2>
+  <label>Title<input type="text" name="title" required></label>
+  <label id="bookUrl">Address<input type="text" name="url" spellcheck="false"></label>
+  <label>Folder<select name="folder"></select></label>
+  <div class="row end"><button type="button" class="btn" data-close>Cancel</button><button class="btn main">Save</button></div>
+</form></dialog>
+<script>
+/* shared.js */
+  const state = {};
+  let dragged, noticeTimer;
+
+  // --- Saving. The browser checks and stores everything, then sends the result back to setState.
+  function save(kind, change) {
+    const data = structuredClone(state[kind].data);
+    change(data);
+    send(`save${kind === 'home' ? 'Home' : 'Bookmarks'} ${state[kind].revision} ${JSON.stringify(data)}`);
+    state[kind] = { revision: state[kind].revision + 1, data }; // So quick edits in a row don't clash.
+    render();
+  }
+  /** After a failed save, `undo` puts back what is really stored. Otherwise replies to earlier edits are skipped. */
+  function setState(s, undo) {
+    for (const kind of ['home', 'bookmarks']) if (undo || !(s[kind].revision < state[kind]?.revision)) state[kind] = s[kind];
+    render();
+    loadIcons();
+  }
+  function setWallpaper(src) { $('wallpaper').style.backgroundImage = src ? `url("${src}")` : ''; }
+  function notice(text) {
+    $('notice').textContent = text;
+    $('notice').hidden = false;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => $('notice').hidden = true, 6000);
+  }
+  const nextId = ids => Math.max(0, ...ids) + 1;
+  const webUrl = text => {
+    const url = URL.parse(/^[a-z][a-z\d+.-]*:\/\//i.test(text.trim()) ? text.trim() : 'https://' + text.trim());
+    return url && /^https?:$/.test(url.protocol) ? url.href : null;
+  };
+
+  // --- Rail and tiles
+  function render() {
+    const { data } = state.home;
+    document.documentElement.style.setProperty('--card', data.opacity / 100);
+    document.documentElement.style.setProperty('--blur', data.blur + 'px');
+    const add = el('button', 'tile', icon('new'));
+    add.id = 'add';
+    add.title = 'Add a site';
+    add.setAttribute('aria-label', 'Add a site');
+    add.onclick = () => openTile();
+    dropTarget(add, () => moveTile(dragged));
+    $('grid').replaceChildren(...data.favorites.map(tile), add);
+    if ($('books').open) renderTree();
+    renderSettings();
+  }
+  function tile(f) {
+    const mark = el('span', 'mark', f.icon ? image(f.icon) : [...f.title][0] ?? '?');
+    mark.style.background = f.color;
+    const b = el('button', 'tile', mark, el('span', 'info', el('b', '', f.title), el('span', '', f.description)));
+    b.title = f.url;
+    b.draggable = true;
+    b.onclick = e => send((e.ctrlKey ? 'openBehind ' : 'open ') + f.url);
+    b.onauxclick = e => { if (e.button === 1) send('openBehind ' + f.url); };
+    b.oncontextmenu = e => tileMenu(e, f);
+    b.ondragstart = e => { dragged = f.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', f.title); };
+    b.ondragend = () => dragged = undefined;
+    dropTarget(b, () => { if (dragged !== f.id) moveTile(dragged, f.id); });
+    return b;
+  }
+  function dropTarget(node, drop) {
+    node.ondragover = e => { if (dragged !== undefined) { e.preventDefault(); node.classList.add('drop'); } };
+    node.ondragleave = () => node.classList.remove('drop');
+    node.ondrop = e => { e.preventDefault(); node.classList.remove('drop'); if (dragged !== undefined) drop(); };
+  }
+  /** Puts a tile before another one, or at the end. */
+  function moveTile(id, before) {
+    save('home', d => {
+      const [moved] = d.favorites.splice(d.favorites.findIndex(f => f.id === id), 1);
+      d.favorites.splice(before === undefined ? d.favorites.length : d.favorites.findIndex(f => f.id === before), 0, moved);
+    });
+  }
+
+  // --- Right-click menus
+  function showMenu(e, entries) {
+    e.preventDefault();
+    $('menu').replaceChildren(...entries.map(([label, name, run]) => {
+      const b = el('button', '', icon(name), label);
+      b.setAttribute('role', 'menuitem');
+      b.onclick = () => { $('menu').hidden = true; run(); };
+      return b;
+    }));
+    $('menu').hidden = false;
+    // The keyboard's menu key gives no useful position.
+    const box = e.currentTarget.getBoundingClientRect(), x = e.clientX || box.left + 20, y = e.clientY || box.top + 20;
+    $('menu').style.left = Math.max(0, Math.min(x, innerWidth - $('menu').offsetWidth - 8)) + 'px';
+    $('menu').style.top = Math.max(0, Math.min(y, innerHeight - $('menu').offsetHeight - 8)) + 'px';
+    $('menu').querySelector('button').focus();
+  }
+  function tileMenu(e, f) {
+    const all = state.home.data.favorites, i = all.indexOf(f);
+    showMenu(e, [
+      ['Open in new tab', 'tab', () => send('openTab ' + f.url)],
+      ['Open in split view', 'split', () => send('splitOpen ' + f.url)],
+      ['Edit', 'edit', () => openTile(f)],
+      ...(i > 0 ? [['Move earlier', 'back', () => moveTile(f.id, all[i - 1].id)]] : []),
+      ...(i < all.length - 1 ? [['Move later', 'forward', () => moveTile(f.id, all[i + 2]?.id)]] : []),
+      ['Remove', 'trash', () => save('home', d => d.favorites = d.favorites.filter(x => x.id !== f.id))],
+    ]);
+  }
+  addEventListener('pointerdown', e => { if (!$('menu').contains(e.target)) $('menu').hidden = true; });
+  addEventListener('blur', () => $('menu').hidden = true);
+  $('menu').onkeydown = e => {
+    const all = [...$('menu').querySelectorAll('button')], i = all.indexOf(document.activeElement);
+    if (e.key === 'Escape') $('menu').hidden = true;
+    if (e.key === 'ArrowDown') all[(i + 1) % all.length].focus();
+    if (e.key === 'ArrowUp') all.at(i - 1).focus();
+  };
+
+  // --- Reading a site's title, description, icon and color
+  const waiting = new Map();
+  function get(url) {
+    return new Promise((done, fail) => {
+      const id = nextId(waiting.keys());
+      waiting.set(id, reply => reply.error ? fail(new Error(reply.error)) : done(reply));
+      send(`fetch ${id} ${url}`);
+    });
+  }
+  function fetched(id, reply) { waiting.get(id)?.(reply); waiting.delete(id); }
+
+  async function readSite(address) {
+    const page = await get(address), bytes = Uint8Array.fromBase64(page.data);
+    const charset = /charset=["']?([\w-]+)/i.exec(page.type + new TextDecoder('latin1').decode(bytes.subarray(0, 2048)))?.[1];
+    let decoder;
+    try { decoder = new TextDecoder(charset || 'utf-8'); } catch { decoder = new TextDecoder(); }
+    // Parsing this way runs no scripts and loads nothing.
+    const doc = new DOMParser().parseFromString(decoder.decode(bytes), 'text/html');
+    const meta = name => doc.querySelector(`meta[name="${name}" i], meta[property="${name}" i]`)?.content.trim() || '';
+    const size = link => link.type === 'image/svg+xml' || /\.svg(\?|$)/.test(link.href) ? 999 : link.rel.includes('apple') ? 180 : parseInt(link.sizes?.value) || 16;
+    const icons = [...doc.querySelectorAll('link[rel~="icon" i], link[rel="apple-touch-icon" i]')].sort((a, b) => size(b) - size(a))
+      .map(link => URL.parse(link.getAttribute('href') ?? '', page.url)?.href).filter(href => /^(https?|data):/.test(href));
+    const site = { title: doc.title.trim().slice(0, 80), description: (meta('description') || meta('og:description')).slice(0, 200), icon: '', color: '' };
+    Object.assign(site, await firstIcon([...icons.slice(0, 3), new URL('/favicon.ico', page.url).href]));
+    const theme = meta('theme-color');
+    if (!site.color && /^#[\da-f]{6}$/i.test(theme)) site.color = theme;
+    return site;
+  }
+  async function firstIcon(addresses) {
+    for (const href of addresses) {
+      try {
+        const file = href.startsWith('data:') ? null : await get(href);
+        return await shrinkIcon(file ? `data:${/^image\/[\w.+-]+/.exec(file.type)?.[0] ?? 'image/x-icon'};base64,${file.data}` : href);
+      } catch { /* Not an image: try the next one. */ }
+    }
+  }
+  /** Gets the icon of every tile that has none yet, once per start. After that they load from this PC. */
+  function loadIcons() {
+    if (loadIcons.done) return;
+    loadIcons.done = true;
+    for (const { id, url } of state.home.data.favorites.filter(f => !f.icon)) (async () => {
+      // Some sites refuse to send their page to an unknown browser, but still send the icon.
+      const found = (await readSite(url).catch(() => null))?.icon || (await firstIcon([new URL('/favicon.ico', url).href]))?.icon;
+      const waiting = () => state.home.data.favorites.find(f => f.id === id && f.url === url && !f.icon);
+      if (found && waiting()) save('home', d => d.favorites.find(f => f.id === id).icon = found);
+    })();
+  }
+  /** Redraws an icon as a small PNG and finds its strongest color. */
+  async function shrinkIcon(src) {
+    const img = image(src);
+    await img.decode();
+    const canvas = el('canvas', ''), pen = canvas.getContext('2d', { willReadFrequently: true });
+    canvas.width = canvas.height = 192;
+    const scale = 192 / Math.max(img.naturalWidth || 192, img.naturalHeight || 192), w = (img.naturalWidth || 192) * scale, h = (img.naturalHeight || 192) * scale;
+    pen.drawImage(img, (192 - w) / 2, (192 - h) / 2, w, h);
+    const pixels = pen.getImageData(0, 0, 192, 192).data, groups = new Map();
+    for (let i = 0; i < pixels.length; i += 16) {
+      const [r, g, b, a] = pixels.subarray(i, i + 4), strength = Math.max(r, g, b) - Math.min(r, g, b);
+      if (a < 128 || strength < 40) continue;
+      const key = (r >> 5) << 10 | (g >> 5) << 5 | b >> 5, group = groups.get(key) ?? [0, 0, 0, 0];
+      groups.set(key, [group[0] + r, group[1] + g, group[2] + b, group[3] + 1]);
+    }
+    const best = [...groups.values()].sort((a, b) => b[3] - a[3])[0];
+    const color = best ? '#' + best.slice(0, 3).map(sum => Math.round(sum / best[3]).toString(16).padStart(2, '0')).join('') : '';
+    // Vector icons stay vector, so they're sharp at any size. An image can't run scripts.
+    return { icon: src.startsWith('data:image/svg+xml') && src.length < 100_000 ? src : canvas.toDataURL('image/png'), color };
+  }
+
+  // --- Add or edit a tile
+  const tileForm = $('tile').querySelector('form').elements;
+  let editingTile, tileIcon, reading = 0;
+  function openTile(f = {}) {
+    editingTile = f.id;
+    tileIcon = f.icon ?? '';
+    $('tileHead').textContent = f.id ? 'Edit tile' : 'Add a site';
+    $('tileHint').textContent = f.id ? '' : 'Paste an address, and Charlotte fills in the rest.';
+    for (const [name, value] of Object.entries({ url: '', title: '', description: '', color: '#3b4a63', ...f })) if (name in tileForm) tileForm[name].value = value;
+    reading++;
+    if (!$('tile').open) $('tile').showModal();
+    if (f.url && !f.id) fillTile();
+  }
+  async function fillTile() {
+    const url = webUrl(tileForm.url.value), turn = ++reading;
+    if (!url) { $('tileHint').textContent = 'That isn’t a web address.'; return; }
+    $('tileHint').textContent = 'Reading the site…';
+    try {
+      const site = await readSite(url);
+      if (turn !== reading) return;
+      for (const name of ['title', 'description', 'color']) if (site[name]) tileForm[name].value = site[name];
+      tileIcon = site.icon;
+      $('tileHint').textContent = site.icon ? 'Filled in from the site.' : 'Filled in, but no icon was found.';
+    } catch (error) {
+      if (turn === reading) $('tileHint').textContent = 'Couldn’t read the site, so fill it in yourself. ' + error.message;
+    }
+  }
+  tileForm.url.onchange = () => { if (!editingTile) fillTile(); };
+  $('read').onclick = fillTile;
+  $('tile').querySelector('form').onsubmit = e => {
+    const url = webUrl(tileForm.url.value);
+    if (!url) { e.preventDefault(); $('tileHint').textContent = 'That isn’t a web address.'; return; }
+    reading++;
+    const values = { url, icon: tileIcon };
+    for (const name of ['title', 'description', 'color']) values[name] = tileForm[name].value.trim();
+    save('home', d => {
+      const old = d.favorites.find(f => f.id === editingTile);
+      if (old) Object.assign(old, values); else d.favorites.push({ id: nextId(d.favorites.map(f => f.id)), ...values });
+    });
+  };
+
+  // --- Settings. The rest is in screens.html.
+  $('settings').onclick = () => send('show settings');
+
+  // --- Bookmark manager
+  const marks = () => state.bookmarks.data.items;
+  const flat = (items, depth = 0) => items.flatMap(n => [{ node: n, depth }, ...flat(n.children ?? [], depth + 1)]);
+  const isFolder = n => n.url === undefined;
+  /** Finds the list that holds a bookmark, so it can be taken out. */
+  const listWith = (items, id) => items.some(n => n.id === id) ? items : items.map(n => listWith(n.children ?? [], id)).find(Boolean);
+  function openBookmarks() { if (!$('books').open) $('books').showModal(); renderTree(); }
+  function renderTree() {
+    const list = items => el('ul', '', ...items.map(n => {
+      const edit = el('button', '', 'Edit'), remove = el('button', '', 'Delete');
+      edit.setAttribute('aria-label', 'Edit ' + n.title);
+      remove.setAttribute('aria-label', 'Delete ' + n.title);
+      edit.onclick = () => openBook(n);
+      remove.onclick = () => {
+        const count = flat(n.children ?? []).length;
+        if (count && !confirm(`Delete “${n.title}” and the ${count} item(s) inside it?`)) return;
+        save('bookmarks', d => { const from = listWith(d.items, n.id); from.splice(from.findIndex(x => x.id === n.id), 1); });
+      };
+      const name = el('span', '', n.title || 'Untitled');
+      name.title = n.url ?? n.title;
+      return el('li', '', el('div', 'item', isFolder(n) ? icon('folder') : n.icon ? image(n.icon) : icon('globe'), name, edit, remove), ...(n.children?.length ? [list(n.children)] : []));
+    }));
+    $('tree').replaceChildren(marks().length ? list(marks()) : el('p', 'hint', 'No bookmarks yet. Star a page or import a file.'));
+  }
+  const bookForm = $('book').querySelector('form').elements;
+  let editingBook;
+  function openBook(n) {
+    editingBook = n;
+    const folder = isFolder(n), inside = new Set(flat([n]).map(x => x.node.id));
+    $('bookHead').textContent = (n.id ? 'Edit ' : 'Add ') + (folder ? 'folder' : 'bookmark');
+    $('bookUrl').hidden = folder;
+    bookForm.url.setCustomValidity('');
+    bookForm.title.value = n.title ?? '';
+    bookForm.url.value = n.url ?? '';
+    // A folder can't go inside itself.
+    bookForm.folder.replaceChildren(new Option('Bookmarks bar', 0), ...flat(marks()).filter(x => isFolder(x.node) && !(n.id && inside.has(x.node.id))).map(x => new Option('\u2003'.repeat(x.depth + 1) + x.node.title, x.node.id)));
+    bookForm.folder.value = flat(marks()).find(x => x.node.children?.some(c => c.id === n.id))?.node.id ?? 0;
+    $('book').showModal();
+  }
+  bookForm.url.oninput = () => bookForm.url.setCustomValidity('');
+  $('book').querySelector('form').onsubmit = e => {
+    const n = editingBook, url = isFolder(n) ? undefined : webUrl(bookForm.url.value);
+    if (url === null) { e.preventDefault(); bookForm.url.setCustomValidity('Enter a web address.'); bookForm.url.reportValidity(); return; }
+    const to = Number(bookForm.folder.value), title = bookForm.title.value.trim();
+    save('bookmarks', d => {
+      const all = flat(d.items).map(x => x.node), target = to ? (all.find(x => x.id === to).children ??= []) : d.items;
+      let node = all.find(x => x.id === n.id);
+      const from = node ? listWith(d.items, n.id) : null;
+      node ??= { id: nextId(all.map(x => x.id)), added: Math.floor(Date.now() / 1000), icon: '' };
+      if (node.url !== url) node.icon = '';
+      Object.assign(node, { title, url });
+      if (from === target) return;
+      if (from) from.splice(from.indexOf(node), 1);
+      target.push(node);
+    });
+  };
+  $('newBook').onclick = () => openBook({ url: '' });
+  $('newFolder').onclick = () => openBook({});
+
+  // --- Netscape bookmark files, the format every browser reads and writes
+  function parseBookmarks(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html'), root = doc.querySelector('dl');
+    let id = nextId(flat(marks()).map(x => x.node.id)), skipped = 0;
+    const added = e => Number(e.getAttribute('add_date')) || Math.floor(Date.now() / 1000);
+    const read = dl => [...dl.children].flatMap(child => {
+      if (child.tagName === 'P') return read(child);
+      if (child.tagName !== 'DT') return [];
+      const head = child.querySelector(':scope > h3'), link = child.querySelector(':scope > a');
+      if (head) {
+        const inner = child.querySelector(':scope > dl') ?? (child.nextElementSibling?.tagName === 'DL' ? child.nextElementSibling : null);
+        return [{ id: id++, title: head.textContent.trim(), added: added(head), children: inner ? read(inner) : [] }];
+      }
+      const url = link?.getAttribute('href') ?? '';
+      if (!/^https?:\/\//i.test(url)) { skipped++; return []; }
+      const picture = link.getAttribute('icon') ?? '';
+      return [{ id: id++, title: link.textContent.trim() || url, added: added(link), url, icon: picture.startsWith('data:image/') ? picture : '' }];
+    });
+    return root && { items: read(root), skipped, id };
+  }
+  function exportBookmarks() {
+    const safe = text => text.replace(/[&<>"]/g, c => `&#${c.charCodeAt()};`);
+    const write = (items, pad) => items.map(n => isFolder(n)
+      ? `${pad}<DT><H3 ADD_DATE="${n.added}">${safe(n.title)}</H3>\n${pad}<DL><p>\n${write(n.children ?? [], pad + '    ')}${pad}</DL><p>\n`
+      : `${pad}<DT><A HREF="${safe(n.url)}" ADD_DATE="${n.added}"${n.icon ? ` ICON="${safe(n.icon)}"` : ''}>${safe(n.title)}</A>\n`).join('');
+    return `<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n${write(marks(), '    ')}</DL><p>\n`;
+  }
+  $('import').onclick = () => $('importFile').click();
+  $('importFile').onchange = async () => {
+    const [file] = $('importFile').files;
+    $('importFile').value = '';
+    if (!file) return;
+    const found = parseBookmarks(await file.text());
+    if (!found?.items.length) { notice('No bookmarks were found in that file.'); return; }
+    save('bookmarks', d => d.items.push({ id: found.id, title: 'Imported', added: Math.floor(Date.now() / 1000), children: found.items }));
+    notice(`Imported ${flat(found.items).filter(x => !isFolder(x.node)).length} bookmarks into “Imported”.` + (found.skipped ? ` Skipped ${found.skipped} that aren’t web pages.` : ''));
+  };
+  $('export').onclick = () => {
+    const link = el('a', '');
+    link.href = URL.createObjectURL(new Blob([exportBookmarks()], { type: 'text/html' }));
+    link.download = 'charlotte-bookmarks.html';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  };
+
+  for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
+  const go = text => { $('query').value = ''; send('go ' + text); };
+  const closeSuggestions = addSuggestions($('query'), $('found'), go, () => {});
+  $('search').onsubmit = e => { e.preventDefault(); closeSuggestions(); if ($('query').value.trim()) go($('query').value); };
+</script>
+<!-- screens.html -->
+</html>

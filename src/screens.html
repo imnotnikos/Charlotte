@@ -1,0 +1,412 @@
+<!-- Settings and History. They cover the Home Tab while the address is charlotte://settings/... or charlotte://history. -->
+<style>
+  #screen { color-scheme: light dark; --page: light-dark(#fff, #1f2125); --card: light-dark(#fff, #2b2e33); --text: light-dark(#1f1f1f, #e8eaed); --soft: light-dark(#5f5f5f, #b4b8bf); --edge: light-dark(#dcdcdc, #43474e); --hover: light-dark(#ededed, #383c43); --link: light-dark(#0b57d0, #8ab4f8);
+    position: fixed; z-index: 3; inset: 0; display: grid; grid-template: 64px 1fr / 300px 1fr; background: var(--page); color: var(--text); --line: var(--edge); --accent: var(--link); }
+  #screen h1 { align-self: center; margin: 0; padding-left: 24px; font-size: 24px; font-weight: 700; }
+  #screen button:hover:not(:disabled) { background: var(--hover); }
+  #screen svg { width: 18px; height: 18px; }
+  #lookup { display: flex; align-items: center; justify-self: center; align-self: center; gap: 10px; width: min(420px, 90%); height: 38px; padding: 0 12px; border: 1px solid var(--soft); border-radius: 8px; }
+  #lookup:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); }
+  #lookup input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; user-select: text; }
+  #screen nav { overflow: auto; padding: 8px 12px; border-right: 1px solid var(--edge); }
+  #screen nav button { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 16px; font-size: 15px; text-align: left; }
+  #screen nav button[aria-current=page] { background: var(--hover); }
+  #screen nav button[aria-current=page]::before { content: ''; position: absolute; left: 4px; width: 3px; height: 20px; border-radius: 2px; background: var(--accent); }
+  #screen nav hr { margin: 10px 4px; border: 0; }
+  #screen main { overflow: auto; padding: 20px 32px 60px; scrollbar-color: auto; }
+  #screen section { width: min(760px, 100%); margin: 0 auto 28px; }
+  #danger { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; overflow: auto; padding: 24px; background: #8c1d18; color: #fff; font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+  #danger[hidden] { display: none; }
+  #danger > div { max-width: 560px; }
+  #danger svg { width: 56px; height: 56px; }
+  #danger h1 { margin: 12px 0; font-size: 30px; }
+  #danger button { height: 40px; margin: 12px 0; padding: 0 22px; border: 1px solid #fff; border-radius: 20px; background: none; color: inherit; font: inherit; font-weight: 600; }
+  #danger #dangerBack { background: #fff; color: #8c1d18; }
+  #danger summary { margin-top: 12px; cursor: pointer; }
+  #screen h2 { margin: 8px 0 14px; }
+  #screen h3 { margin: 22px 0 10px; font-size: 14px; font-weight: 600; }
+  #screen .card { border: 1px solid var(--edge); border-radius: 10px; background: var(--card); }
+  #screen .line { display: flex; align-items: center; gap: 14px; min-height: 58px; margin: 0; padding: 10px 18px; color: inherit; }
+  #screen .line + .line, #screen .line + form, #screen form + .line { border-top: 1px solid var(--edge); }
+  #screen .line > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #screen .line small, #screen .soft { display: block; color: var(--soft); font-size: 13px; }
+  #screen .line input[type=range], #screen .line select { width: 200px; }
+  #screen input:not([type=range], [type=checkbox]), #screen select, #screen textarea { background: var(--page); color: inherit; border-color: var(--edge); }
+  #screen #lookup input { background: none; }
+  #screen .btn { background: var(--card); border: 1px solid var(--edge); }
+  #screen .main { border: 0; background: var(--link); color: var(--page); }
+  #screen .main:hover { background: var(--link); filter: brightness(1.12); }
+  #screen .icon { display: grid; place-items: center; width: 34px; height: 34px; }
+  #screen .bad { color: light-dark(#b3261e, #ff9d94); }
+  #screen form.card { display: grid; gap: 4px; padding: 18px; }
+  #screen form label { color: inherit; }
+  #screen .switch { appearance: none; position: relative; flex: none; width: 40px; height: 20px; margin: 0; border: 1px solid var(--soft); border-radius: 10px; }
+  #screen .switch::after { content: ''; position: absolute; top: 3px; left: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--soft); transition: translate .1s; }
+  #screen .switch:checked { border-color: var(--accent); background: var(--accent); }
+  #screen .switch:checked::after { translate: 19px; background: var(--page); }
+  #screen .visit { min-height: 42px; padding: 4px 10px 4px 18px; border: 0 !important; }
+  #screen .visit time { width: 74px; color: var(--soft); font-size: 13px; }
+  #screen .visit button.open { flex: 1; min-width: 0; padding: 6px 4px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+  #screen .visit button.open:hover { background: none; text-decoration: underline; }
+  #screen .visit small { display: inline; margin-left: 10px; }
+  @media (max-width: 760px) { #screen { grid-template-columns: 190px 1fr; } #screen main { padding: 16px; } #screen h1 { padding-left: 14px; } }
+  @media (max-width: 620px) {
+    #screen { grid-template: 56px 1fr / 52px 1fr; }
+    #screen h1 { grid-column: 1 / 3; grid-row: 1; padding-left: 14px; font-size: 18px; }
+    #lookup { grid-column: 1 / 3; grid-row: 1; justify-self: end; width: min(260px, calc(100% - 130px)); margin-right: 12px; }
+    #screen nav { padding: 8px 4px; }
+    #screen nav button { padding: 0 13px; font-size: 0; }
+    #screen nav button[aria-current=page]::before { left: 1px; }
+    #screen main { padding: 12px; }
+    #screen .visit { gap: 4px; padding: 4px 4px 4px 12px; }
+    #screen .visit time { width: 62px; }
+    #screen .visit > svg, #screen .visit small { display: none; }
+    #screen .line:not(.visit) { flex-wrap: wrap; }
+    #screen .line:not(.visit) > span { flex: 1 1 180px; }
+  }
+</style>
+<div id="screen" hidden>
+  <h1 id="screenName"></h1>
+  <label id="lookup"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="lookFor" type="text" spellcheck="false" autocomplete="off"></label>
+  <nav id="places" aria-label="Sections"></nav>
+  <main id="parts">
+    <section data-part="passwords" data-icon="key" data-name="Passwords and autofill">
+      <h2>Passwords and autofill</h2>
+      <div id="vault"></div>
+      <h3>Saving</h3>
+      <div class="card">
+        <label class="line"><span>Offer to save passwords<small>After you sign in to a site, the key in the address bar asks.</small></span><input type="checkbox" class="switch" data-set="passwordOffers"></label>
+        <div data-list="passwordNever" data-title="Never saved for"></div>
+      </div>
+    </section>
+    <section data-part="privacy" data-icon="shield" data-name="Privacy, search, and services">
+      <h2>Privacy, search, and services</h2>
+      <h3>Delete browsing data</h3>
+      <form class="card" id="clear">
+        <label>Time range<select name="range"><option value="3600">Last hour<option value="86400">Last 24 hours<option value="604800">Last 7 days<option value="2419200">Last 4 weeks<option value="0">All time</select></label>
+        <label class="check"><input type="checkbox" name="history" checked>Browsing history</label>
+        <label class="check"><input type="checkbox" name="downloads" checked>Download history. The files stay.</label>
+        <label class="check"><input type="checkbox" name="cookies">Cookies and other site data. Signs you out of most sites.</label>
+        <label class="check"><input type="checkbox" name="cache" checked>Cached images and files</label>
+        <div class="row"><button class="btn main">Delete now</button><span class="soft" id="cleared" role="status"></span></div>
+      </form>
+      <h3>History</h3>
+      <div class="card"><label class="line"><span>Delete history by itself<small>Visited pages and the list of downloads, once they are older than this. The files stay. History only ever stays on this PC.</small></span>
+        <select data-set="historyKeep"><option value="forever">Never<option value="180">After 6 months<option value="90">After 3 months<option value="30">After 1 month<option value="7">After 1 week<option value="3">After 3 days<option value="close">When Charlotte closes</select></label></div>
+      <h3>Search</h3>
+      <div class="card"><label class="line"><span>Show search suggestions<small>What you type is sent to DuckDuckGo.</small></span><input type="checkbox" class="switch" data-set="suggestions"></label>
+        <div class="line"><span>Sites you visited<small>Suggested from your history while you type. This stays on your PC.</small></span></div>
+        <div data-list="hiddenSites" data-title="Removed from the suggestions. Take a site off this list to get it back."></div>
+      </div>
+      <h3>Ad and tracker blocking</h3>
+      <div class="card">
+        <div class="line"><span>Filter lists<small>They update by themselves once a day.</small></span><button class="btn" id="updateLists">Update now</button></div>
+        <div data-list="unblockedSites" data-title="Blocking is off on"></div>
+      </div>
+    </section>
+    <section data-part="appearance" data-icon="palette" data-name="Appearance">
+      <h2>Appearance</h2>
+      <div class="card">
+        <label class="line"><span>Show the bookmarks bar<small>Ctrl+Shift+B</small></span><input type="checkbox" class="switch" data-set="bookmarksBar"></label>
+        <div class="line"><span>Home Tab wallpaper</span><button class="btn" id="pick">Choose image</button><button class="btn" id="unpick">Use default</button><input type="file" id="picture" accept="image/*" hidden></div>
+        <label class="line"><span>Wallpaper blur</span><input type="range" id="blur" data-set="blur" min="0" max="40"></label>
+        <label class="line"><span>Card opacity</span><input type="range" id="opacity" data-set="opacity" min="0" max="100"></label>
+      </div>
+    </section>
+    <section data-part="wiki" data-icon="wiki" data-name="Wiki Mode">
+      <h2>Wiki Mode</h2>
+      <div class="card">
+        <label class="line"><span>The Wiki button and F9 turn on<small>Simple shows one column of text. Advanced keeps the rows and columns of the page, with its menus and popups, and removes the clutter.</small></span>
+          <select data-set="wikiMode"><option value="interactive">Simple<option value="advanced">Advanced</select></label>
+        <label class="line"><span>Look</span><select data-set="wikiLook"><option value="light">Light<option value="paper">Paper<option value="print">High contrast</select></label>
+        <label class="line"><span>Show images</span><input type="checkbox" class="switch" data-set="wikiImages"></label>
+        <div data-list="wikiNever" data-title="Never used on"></div>
+      </div>
+    </section>
+    <section data-part="system" data-icon="window" data-name="System and performance">
+      <h2>System and performance</h2>
+      <div class="card">
+        <label class="line"><span>Memory saver<small>Unloads background tabs. They load again when you go back to them. Tabs that play sound, download something or hold a form you filled in or sent are kept.</small></span><input type="checkbox" class="switch" data-set="memorySaver"></label>
+        <label class="line"><span>Background tabs to keep loaded<small>One more unloads the one you use least.</small></span>
+          <select data-set="loadedTabs"><option value="1">1<option value="3">3<option value="5">5<option value="10">10<option value="0">No limit</select></label>
+        <label class="line"><span>Unload them after<small>Tabs you keep coming back to stay longer.</small></span>
+          <select data-set="unloadMinutes"><option value="1">1 minute<option value="5">5 minutes<option value="30">30 minutes<option value="120">2 hours</select></label>
+        <label class="line"><span>Restart by itself for engine updates<small>Security updates of the web engine need a restart. After 10 minutes without use, Charlotte does it and brings your tabs back. It waits while a page holds typed text, plays sound or downloads something, or more than one window is open.</small></span><input type="checkbox" class="switch" data-set="autoUpdate"></label>
+        <div data-list="staySites" data-title="Never unloaded. Right-click a tab to add its site."></div>
+        <div data-list="focusSites" data-title="Always in Focus, so never unloaded"></div>
+      </div>
+    </section>
+    <section data-part="about" data-icon="info" data-name="About Charlotte">
+      <h2>About Charlotte</h2>
+      <div class="card"><div class="line"><span>Charlotte <span id="version"></span><small id="engine"></small></span></div></div>
+    </section>
+    <section id="visits" hidden></section>
+  </main>
+</div>
+<div id="danger" role="alertdialog" aria-labelledby="dangerTitle" hidden>
+  <div>
+    <svg><use href="#i-warn"/></svg>
+    <h1 id="dangerTitle">This site is dangerous</h1>
+    <p><b id="dangerSite"></b> is on a public list of sites that steal passwords, spread malware or trick people. Charlotte didn't open it.</p>
+    <button id="dangerBack">Go back</button>
+    <details><summary>Open it anyway</summary><p>Lists are sometimes wrong. If you go on, don't type passwords or card numbers there, and don't open files from it. Charlotte won't warn about this site again until you close it.</p><button id="dangerGo">I understand, open the site</button></details>
+  </div>
+</div>
+<script>
+  // --- Which screen shows
+  const parts = [...document.querySelectorAll('[data-part]')];
+  let place = '', about = {}, vault = { logins: [], people: [] }, visits = [], shownVisits = 0;
+  function show(name) {
+    place = name;
+    const danger = name.startsWith('danger/') && decodeURIComponent(name.slice(7));
+    $('danger').hidden = !danger;
+    $('screen').hidden = !name || !!danger;
+    if (danger) {
+      $('dangerSite').textContent = URL.canParse(danger) ? new URL(danger).host : danger;
+      $('dangerGo').onclick = () => send('trust ' + danger);
+      $('danger').querySelector('details').open = false;
+      $('dangerBack').focus();
+    }
+    if (!name || danger) return;
+    const history = name.startsWith('history');
+    $('screenName').textContent = history ? 'History' : 'Settings';
+    $('lookFor').value = '';
+    $('lookFor').placeholder = history ? 'Search history' : 'Search settings';
+    $('lookFor').setAttribute('aria-label', $('lookFor').placeholder);
+    const link = (label, symbol, to) => {
+      const b = el('button', '', icon(symbol), label);
+      b.title = label;
+      if (to === place || to === 'settings/passwords' && place === 'settings') b.setAttribute('aria-current', 'page');
+      b.onclick = () => send('show ' + to);
+      return b;
+    };
+    const books = el('button', '', icon('favorites'), 'Bookmarks');
+    books.title = 'Bookmarks';
+    books.onclick = openBookmarks;
+    $('places').replaceChildren(...(history ? [link('All history', 'history', 'history'), link('Delete browsing data', 'trash', 'settings/privacy')]
+      : [...parts.map(p => link(p.dataset.name, p.dataset.icon, 'settings/' + p.dataset.part)), el('hr', ''), link('History', 'history', 'history')]), books);
+    if (history) { $('visits').replaceChildren(); send('visits'); }
+    find();
+    $('parts').scrollTop = 0;
+  }
+  /** Shows the chosen section, or everything that has the searched words. */
+  function find() {
+    const words = $('lookFor').value.trim().toLowerCase(), history = place.startsWith('history'), chosen = place.split('/')[1] ?? 'passwords';
+    $('visits').hidden = !history;
+    if (history) { for (const part of parts) part.hidden = true; return drawVisits(); }
+    const known = parts.some(p => p.dataset.part === chosen);
+    for (const part of parts) {
+      const hits = [...part.querySelectorAll('.line, form')].map(line => {
+        const hit = !words || line.textContent.toLowerCase().includes(words);
+        line.hidden = !hit;
+        return hit;
+      });
+      part.hidden = words ? !hits.includes(true) : part.dataset.part !== (known ? chosen : 'passwords');
+    }
+  }
+  $('dangerBack').onclick = () => send('leave');
+  $('lookFor').oninput = find;
+  function setAbout(a) { $('version').textContent = a.version; $('engine').textContent = 'WebView2 engine ' + a.engine; }
+
+  // --- Settings that are one value in home.json, and lists of sites
+  function renderSettings() {
+    const { data } = state.home;
+    for (const input of document.querySelectorAll('[data-set]')) {
+      const value = data[input.dataset.set];
+      if (input.type === 'checkbox') input.checked = value; else input.value = value;
+    }
+    for (const box of document.querySelectorAll('[data-list]')) {
+      const name = box.dataset.list;
+      box.className = data[name].length ? 'line' : '';
+      box.style.display = 'block';
+      box.replaceChildren(...(data[name].length ? [el('small', '', box.dataset.title)] : []), ...data[name].map(site => {
+        const row = el('div', 'row', el('span', '', site), iconButton('x', 'Remove ' + site, () => save('home', d => d[name] = d[name].filter(s => s !== site))));
+        row.firstChild.style.flex = 1;
+        return row;
+      }));
+    }
+    find();
+  }
+  for (const input of document.querySelectorAll('[data-set]')) input.onchange = () => save('home', d => {
+    d[input.dataset.set] = input.type === 'checkbox' ? input.checked : typeof d[input.dataset.set] === 'number' ? Number(input.value) : input.value;
+  });
+  $('blur').oninput = () => document.documentElement.style.setProperty('--blur', $('blur').value + 'px');
+  $('opacity').oninput = () => document.documentElement.style.setProperty('--card', $('opacity').value / 100);
+  $('updateLists').onclick = () => { send('updateLists'); notice('Updating the filter lists.'); };
+  $('clear').onsubmit = e => {
+    e.preventDefault();
+    const boxes = [...$('clear').querySelectorAll('input:checked')].map(i => i.name);
+    if (!boxes.length) return;
+    $('cleared').textContent = 'Deleting…';
+    send(`clear ${$('clear').elements.range.value} ${boxes}`);
+  };
+  function cleared(text) { $('cleared').textContent = text; }
+
+  function iconButton(symbol, label, run) {
+    const b = el('button', 'icon', icon(symbol));
+    b.type = 'button';
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.onclick = run;
+    return b;
+  }
+  function button(label, run, main) {
+    const b = el('button', 'btn' + (main ? ' main' : ''), label);
+    b.type = 'button';
+    b.onclick = run;
+    return b;
+  }
+
+  // --- Wallpaper
+  $('pick').onclick = () => $('picture').click();
+  $('unpick').onclick = () => { setWallpaper(''); send('wallpaper '); };
+  $('picture').onchange = async () => {
+    const [file] = $('picture').files;
+    $('picture').value = '';
+    if (!file) return;
+    try {
+      const bitmap = await createImageBitmap(file), scale = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height)), canvas = el('canvas', '');
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const data = canvas.toDataURL('image/jpeg', .85);
+      setWallpaper(data);
+      send('wallpaper ' + data);
+    } catch { notice('That file isn’t an image Charlotte can open.'); }
+  };
+
+  // --- Passwords and personal info. The browser keeps them encrypted, and sends a password only when it's asked for.
+  function order(what) {
+    return new Promise((done, fail) => {
+      const id = nextId(waiting.keys());
+      waiting.set(id, reply => reply.error ? fail(new Error(reply.error)) : done(reply.value));
+      send(`vault ${id} ${JSON.stringify(what)}`);
+    });
+  }
+  function setVault(v) {
+    // Every order is followed by the state. Drawing it again for nothing would wipe an error or a shown password.
+    if (JSON.stringify(v) === JSON.stringify(vault)) return;
+    vault = v;
+    renderVault();
+  }
+  /** A card with labelled boxes: [name, label, type, value]. `run` gets the values and may throw. */
+  function vaultForm(fields, label, run, cancel) {
+    const problem = el('span', 'bad'), form = el('form', 'card');
+    problem.setAttribute('role', 'alert');
+    for (const [name, text, type, value = ''] of fields) {
+      const input = el('input', '');
+      Object.assign(input, { name, type, value, autocomplete: 'off', spellcheck: false });
+      form.append(el('label', '', text, input));
+    }
+    const go = el('button', 'btn main', label);
+    form.append(el('div', 'row', go, ...(cancel ? [button('Cancel', cancel)] : []), problem));
+    form.onsubmit = async e => {
+      e.preventDefault();
+      go.disabled = true;
+      problem.textContent = '';
+      try { await run(Object.fromEntries(new FormData(form))); } catch (error) { problem.textContent = error.message; }
+      go.disabled = false;
+    };
+    return form;
+  }
+  const repeated = v => { if (v.password !== v.again) throw new Error('The two passwords aren’t the same.'); };
+  const line = (title, small, ...buttons) => el('div', 'line', el('span', '', title, el('small', '', small)), ...buttons);
+
+  /** Puts a form in place of a node until it's saved or cancelled. */
+  function swap(node, fields, label, run) {
+    const form = vaultForm(fields, label, async v => { await run(v); renderVault(); }, renderVault);
+    node.replaceWith(form);
+    form.querySelector('input').focus();
+  }
+  function renderVault() {
+    const erase = button('Delete all', () => {
+      if (confirm('Delete all saved passwords and personal info, and the master password? This can’t be undone.')) order({ do: 'erase' }).catch(e => notice(e.message));
+    });
+    if (!vault.exists) {
+      $('vault').replaceChildren(
+        el('p', 'soft', 'Choose a master password to start saving passwords, addresses and phone numbers. They are encrypted with AES-256, and the key is made from your master password with SHA-256 (PBKDF2). Nobody can recover it for you, so don’t forget it.'),
+        vaultForm([['password', 'Master password (at least 10 characters)', 'password'], ['again', 'Again', 'password']], 'Create', v => { repeated(v); return order({ do: 'create', password: v.password }); }));
+      return find();
+    }
+    if (!vault.open) {
+      $('vault').replaceChildren(vaultForm([['password', 'Master password', 'password']], 'Unlock', v => order({ do: 'unlock', password: v.password })),
+        el('h3', '', 'Forgot it?'), el('div', 'card', line('Start over', 'Without the master password, the saved data can’t be opened by anyone.', erase)));
+      return find();
+    }
+    const loginFields = l => [['site', 'Site', 'text', l.site], ['user', 'Name or email', 'text', l.user], ['password', 'Password', 'password', l.password], ['note', 'Note', 'text', l.note]];
+    const editLogin = (node, l) => swap(node, loginFields(l), 'Save', v => order({ do: 'saveLogin', login: { ...v, site: webUrl(v.site) ?? v.site, id: l.id ?? 0 } }));
+    const PERSON = { name: 'Full name', email: 'Email', phone: 'Phone', company: 'Company', street: 'Street and number', city: 'City', state: 'State or region', zip: 'Postal code', country: 'Country' };
+    const editPerson = (node, p) => swap(node, Object.entries(PERSON).map(([name, text]) => [name, text, 'text', p[name]]), 'Save', v => order({ do: 'savePerson', person: { ...v, id: p.id ?? 0 } }));
+
+    const logins = [...vault.logins].sort((a, b) => hostOf(a.site).localeCompare(hostOf(b.site)) || a.user.localeCompare(b.user)).map(l => {
+      const secret = el('small', ''), title = hostOf(l.site);
+      secret.style.userSelect = 'text';
+      const eye = iconButton('eye', 'Show the password for ' + title, async () => {
+        if (secret.textContent) { secret.textContent = ''; return; }
+        try { secret.textContent = (await order({ do: 'reveal', id: l.id })).password; } catch (e) { notice(e.message); }
+      });
+      const row = el('div', 'line', icon('globe'), el('span', '', title, el('small', '', l.user || '(no name)'), secret), eye,
+        iconButton('edit', 'Edit ' + title, async () => { try { editLogin(row, await order({ do: 'reveal', id: l.id })); } catch (e) { notice(e.message); } }),
+        iconButton('trash', 'Delete ' + title, () => { if (confirm(`Delete the password of ${l.user || 'this account'} for ${title}?`)) order({ do: 'removeLogin', id: l.id }).catch(e => notice(e.message)); }));
+      return row;
+    });
+    const people = vault.people.map(p => {
+      const title = p.name || p.email || p.street || '(empty)', row = line(title, [p.street, p.city, p.phone, p.email].filter(Boolean).join(', '),
+        iconButton('edit', 'Edit ' + title, () => editPerson(row, p)),
+        iconButton('trash', 'Delete ' + title, () => { if (confirm(`Delete the info of ${title}?`)) order({ do: 'removePerson', id: p.id }).catch(e => notice(e.message)); }));
+      return row;
+    });
+    const file = el('input', ''), addLogin = el('div', 'line', el('span', '', `${logins.length} saved`), button('Add password', () => editLogin(addLogin, {})));
+    Object.assign(file, { type: 'file', accept: '.csv', hidden: true, id: 'csv' });
+    file.onchange = async () => {
+      const [chosen] = file.files;
+      if (!chosen) return;
+      try {
+        const [added, known, skipped] = await order({ do: 'import', csv: await chosen.text() });
+        $('imported').textContent = `Added ${added}. ${known} were already here, and ${skipped} aren’t for websites. Now delete ${chosen.name}: anyone can read the passwords in it.`;
+      } catch (e) { $('imported').textContent = e.message; }
+    };
+    const result = el('small', 'bad');
+    result.id = 'imported';
+    result.setAttribute('role', 'status');
+    result.textContent = $('imported')?.textContent ?? '';
+    const from = el('div', 'line', el('span', '', 'Import from Edge', el('small', '', 'In Edge, open edge://wallet/passwords, and choose “Export passwords” in its settings or “…” menu. Then pick that file here. Files from Chrome and Firefox work too.'), result), button('Choose file', () => file.click(), true), file);
+    const addPerson = el('div', 'line', el('span', '', people.length ? '' : 'Name, address, phone and email, to fill in forms'), button('Add info', () => editPerson(addPerson, {})));
+    const master = line('Master password', 'Locks by itself after 30 minutes without use, and when Charlotte closes.',
+      button('Change', () => swap(master, [['old', 'Current master password', 'password'], ['password', 'New one (at least 10 characters)', 'password'], ['again', 'Again', 'password']], 'Change', async v => { repeated(v); await order({ do: 'change', old: v.old, new: v.password }); })),
+      button('Lock now', () => order({ do: 'lock' })));
+    $('vault').replaceChildren(el('h3', '', 'Passwords'), el('div', 'card', from, addLogin, ...logins), el('h3', '', 'Personal info'), el('div', 'card', addPerson, ...people),
+      el('h3', '', 'Security'), el('div', 'card', master, line('Delete everything saved here', 'Passwords, personal info and the master password.', erase)));
+    find();
+  }
+  const hostOf = url => url.replace(/^https?:\/\//, '');
+
+  // --- History
+  const PAGE = 200;
+  function setVisits(list) { visits = list; shownVisits = PAGE; drawVisits(); }
+  function forget(gone) { visits = visits.filter(v => !gone.includes(v)); send('forget ' + JSON.stringify(gone)); drawVisits(); }
+  function drawVisits() {
+    const words = $('lookFor').value.trim().toLowerCase(), hits = visits.filter(([, url, title]) => (title + ' ' + url).toLowerCase().includes(words));
+    const days = new Map(), day = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }), hour = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
+    const today = day.format(new Date()), before = new Date();
+    before.setDate(before.getDate() - 1);
+    const yesterday = day.format(before);
+    for (const v of hits.slice(0, shownVisits)) {
+      const date = day.format(v[0]);
+      if (!days.has(date)) days.set(date, []);
+      days.get(date).push(v);
+    }
+    const row = v => {
+      const [at, url, title] = v, open = el('button', 'open', title, el('small', '', hostOf(url).split(/[/?#]/)[0]));
+      open.title = url;
+      open.onclick = e => send((e.ctrlKey ? 'openBehind ' : 'open ') + url);
+      open.onauxclick = e => { if (e.button === 1) send('openBehind ' + url); };
+      return el('div', 'line visit', el('time', '', hour.format(at)), icon('globe'), open, iconButton('x', 'Delete ' + title, () => forget([v])));
+    };
+    $('visits').replaceChildren(...[...days].flatMap(([date, list]) => [el('h3', '', (date === today ? 'Today - ' : date === yesterday ? 'Yesterday - ' : '') + date), el('div', 'card', ...list.map(row))]),
+      ...(hits.length ? [] : [el('p', 'soft', words ? 'Nothing found.' : 'Pages you visit appear here. They stay on this PC only, and Settings can delete them by themselves.')]),
+      ...(hits.length > shownVisits ? [button('Show more', () => { shownVisits += PAGE; drawVisits(); })] : []));
+  }
+  $('screen').addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'f') { e.preventDefault(); $('lookFor').focus(); } });
+  send('ready');
+</script>

@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Toolbar</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --strip: light-dark(#d3e3fd, #1b2637); --chip: light-dark(#edf4fe, #2a3850); --bar: light-dark(#fff, #2b2f36);
+    --fg: light-dark(#272320, #e8eaed); --host: light-dark(#1f1f1f, #fff); --dim: light-dark(#474747, #b4b8bf);
+    --line: light-dark(#ababab, #5f646d); --accent: light-dark(#0b57d0, #8ab4f8); --bad: light-dark(#b3261e, #ff9d94);
+    --menu: light-dark(#fff, #2b2f36); --edge: light-dark(#dcdcdc, #474c55);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; overflow: hidden; color: var(--fg); font: 12px "Segoe UI Variable Text", "Segoe UI", sans-serif; user-select: none; }
+  button { display: grid; place-items: center; flex: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+  button:hover:not(:disabled) { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+  button:disabled { opacity: .35; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+
+  #strip { display: flex; height: 40px; background: var(--strip); app-region: drag; }
+  /* A click on a drag area never reaches the page, so it couldn't close the menu. */
+  .open #strip { app-region: no-drag; }
+  #strip button, .tab { app-region: no-drag; }
+  #edge { position: fixed; inset: 0 0 auto; height: 3px; cursor: ns-resize; app-region: no-drag; z-index: 1; }
+  #list { width: 30px; height: 33px; margin: 3px 3px 0 0; border-radius: 0 8px 8px 0; background: var(--chip); }
+  #tabs { display: flex; min-width: 0; }
+  .tab { display: flex; align-items: center; flex: 0 1 auto; width: 242px; min-width: 0; margin-top: 3px; border-radius: 8px 8px 0 0; }
+  .tab.on { background: var(--bar); }
+  .tab:not(.on):hover { background: var(--chip); }
+  .tab.pane:not(.on) { background: var(--chip); }
+  .tab.pane { box-shadow: inset 0 2px var(--line); }
+  .tab.pane.on { box-shadow: inset 0 2px var(--accent); }
+  .tab.asleep .name { opacity: .55; }
+  .tab { overflow: clip; }
+  .tab.pin { flex: none; width: 40px; }
+  .tab.pin .name { justify-content: center; padding: 0; }
+  .tab.pin :is(.name span, .sound, .close) { display: none; }
+  .tab.held { position: relative; z-index: 1; background: var(--bar); box-shadow: 0 0 6px rgb(0 0 0 / .3); }
+  .name { display: flex; align-items: center; justify-content: start; gap: 8px; flex: 1; min-width: 0; height: 100%; padding: 0 4px 0 9px; border-radius: 8px 8px 0 0; }
+  .name:hover { background: none !important; }
+  .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name img, .spin { flex: none; width: 16px; height: 16px; }
+  .spin { border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { rotate: 1turn; } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+  .close { width: 24px; height: 24px; margin-right: 6px; border-radius: 6px; }
+  .sound { width: 22px; height: 24px; border-radius: 6px; }
+  #badge { flex: none; align-self: center; margin: 0 6px; padding: 3px 9px; border-radius: 10px; background: #4b3a78; color: #fff; font-weight: 600; }
+  .private #strip { background: light-dark(#c9c2de, #221b35); }
+  #pager { display: flex; align-items: center; justify-content: center; gap: 2px; width: 52px; height: 30px; margin: 4px 0 0 3px; border-radius: 6px; }
+  #new, #split { width: 30px; height: 30px; margin: 4px 0 0 3px; border-radius: 6px; }
+  #split { margin-right: 4px; }
+  #split[aria-pressed=true] { color: var(--accent); }
+  #grip { flex: 1; min-width: 40px; }
+  .win { width: 46px; height: 40px; }
+  #close:hover { background: #c42b1c !important; color: #fff; }
+
+  form { display: flex; align-items: center; height: 40px; padding: 0 5px 0 0; background: var(--bar); }
+  form > button { width: 32px; height: 32px; margin: 0 2px; border-radius: 6px; }
+  #pill { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; height: 30px; margin: 0 4px; border: 1px solid var(--line); border-radius: 15px; }
+  #pill:focus-within { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  #security { display: flex; align-items: center; gap: 5px; flex: none; padding-left: 10px; }
+  #security.bad { color: var(--bad); font-weight: 600; }
+  #field { position: relative; flex: 1; min-width: 0; height: 100%; }
+  #url, #pretty { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0 8px; border: 0; font-size: 14px; line-height: 27px; font-family: inherit; }
+  #security[hidden] + #field > * { padding-left: 14px; } /* Clear of the round end. */
+  #url { background: none; color: var(--host); outline: 0; user-select: text; }
+  #url::placeholder { color: var(--dim); }
+  #url:not(:focus):not(:placeholder-shown) { color: transparent; }
+  #pretty { pointer-events: none; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #pretty b { color: var(--host); font-weight: 400; }
+  #url:not(:focus)::selection { background: none; color: transparent; }
+  #url:focus ~ #pretty { visibility: hidden; }
+  #star, #shield, #wiki, #key { height: 26px; border-radius: 13px; }
+  #star, #key { width: 28px; }
+  #star { margin-right: 4px; }
+  #shield, #wiki { display: flex; align-items: center; gap: 4px; min-width: 28px; padding: 0 6px; }
+  #shield.off { color: var(--dim); }
+  #wiki[aria-pressed=true] { color: var(--accent); }
+  #wiki span { white-space: nowrap; }
+  #wiki span:empty { display: none; }
+  #blocked:empty { display: none; }
+  #star[aria-pressed=true] { color: var(--accent); }
+  #star[aria-pressed=true] svg { fill: currentColor; }
+  #bar { display: flex; align-items: center; height: 34px; padding: 0 6px 4px; gap: 2px; overflow: hidden; background: var(--bar); }
+  #bar button { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; max-width: 170px; height: 28px; padding: 0 8px; border-radius: 6px; }
+  #bar img { flex: none; width: 16px; height: 16px; }
+  #bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #bar p { margin: 0 8px; color: var(--dim); }
+  #found { margin: 0; padding: 4px 8px; list-style: none; background: var(--bar); border-bottom: 1px solid var(--line); font-size: 14px; }
+  #found li { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px 0 109px; border-radius: 6px; }
+  #found li:hover, #found li[aria-selected=true] { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+  #found span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #found span { flex: 1; }
+  #found img { flex: none; width: 16px; height: 16px; }
+  #found .drop { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; }
+  #found .drop:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); }
+  .menu { position: absolute; min-width: 220px; max-width: min(378px, 100vw - 12px); padding: 6px; overflow: hidden auto; scrollbar-width: thin; border: 1px solid var(--edge); border-radius: 10px; background: var(--menu); box-shadow: 0 4px 10px rgb(0 0 0 / .22); outline: 0; font-size: 14px; }
+  .menu.wide { width: 340px; }
+  .menu hr { height: 1px; margin: 6px -6px; border: 0; background: var(--edge); }
+  .menu .item { display: flex; align-items: center; gap: 12px; width: 100%; height: 32px; padding: 0 10px; border-radius: 6px; text-align: left; }
+  .menu .item:focus, .menu .item[aria-expanded=true] { outline: 0; background: color-mix(in srgb, var(--fg) 10%, transparent); }
+  .menu .item img { flex: none; width: 16px; height: 16px; }
+  .menu .item > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu .item[aria-checked=true] > .tick { color: var(--accent); }
+  .menu small { color: var(--dim); font-size: 13px; }
+  .menu .zoom { gap: 4px; padding-right: 2px; }
+  .menu .zoom svg:first-child { margin-right: 8px; }
+  .menu .zoom button { width: 32px; height: 28px; border-radius: 6px; }
+  .menu .zoom output { width: 44px; text-align: center; }
+  .menu form { height: auto; padding: 4px 10px; gap: 8px; background: none; }
+  .menu input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; font: inherit; }
+  .menu form > button { width: auto; margin: 0; padding: 0 12px; background: var(--accent); color: var(--menu); }
+  .downloads { width: 340px; }
+  .downloads > p { margin: 10px; color: var(--dim); }
+  .file { display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; padding: 6px 4px 6px 10px; border-radius: 6px; }
+  .file:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+  .file > svg { margin-right: 8px; }
+  .file > div { flex: 1; min-width: 0; }
+  .file > div > * { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .file .open:hover { background: none; text-decoration: underline; }
+  .file.bad small { color: var(--bad); white-space: normal; }
+  .file progress { flex: none; width: calc(100% - 28px); height: 3px; margin: 5px 0 2px 24px; accent-color: var(--accent); }
+  .file > button { min-width: 28px; height: 28px; border-radius: 6px; }
+  .file > .word { margin: 6px 0 2px; padding: 0 12px; border: 1px solid var(--line); }
+  .file > .word.first { margin-left: 24px; border-color: transparent; background: var(--accent); color: var(--menu); }
+  #downloads { position: relative; }
+  #downloads.bad { color: var(--bad); }
+  #downloads progress { position: absolute; bottom: 3px; left: 6px; width: 20px; height: 3px; accent-color: var(--accent); }
+  form > .notice { width: auto; padding: 0 10px; color: var(--accent); font-weight: 600; white-space: nowrap; }
+  form > #hung { color: var(--bad); }
+  .short { display: none; }
+  @media (max-width: 620px) {
+    form > #home, form > #bookmarks, #split, #list, #badge, .long, #wiki span, #security span { display: none; }
+    .short { display: inline; }
+    .win { width: 38px; }
+    #grip { min-width: 16px; }
+    #found li { padding-left: 12px; }
+  }
+</style>
+<!-- icons.svg -->
+<div id="strip">
+  <div id="edge"></div>
+  <button id="list" title="Open tabs" aria-label="Open tabs" aria-haspopup="menu"><svg><use href="#i-list"/></svg></button>
+  <div id="tabs" role="tablist" aria-label="Tabs"></div>
+  <button id="pager" hidden><span></span><svg><use href="#i-next"/></svg></button>
+  <button id="new" title="New tab (Ctrl+T)" aria-label="New tab"><svg><use href="#i-new"/></svg></button>
+  <span id="badge" title="Pages you visit here aren't kept in the history, and cookies go when you close the last private window" hidden>Private</span>
+  <div id="grip"></div>
+  <button id="split" title="Split screen" aria-label="Split screen" aria-pressed="false"><svg><use href="#i-split"/></svg></button>
+  <button id="min" class="win" title="Minimize" aria-label="Minimize"><svg><use href="#i-min"/></svg></button>
+  <button id="max" class="win" title="Maximize" aria-label="Maximize"><svg><use href="#i-max"/></svg></button>
+  <button id="close" class="win" title="Close" aria-label="Close window"><svg><use href="#i-close"/></svg></button>
+</div>
+<form>
+  <button type="button" id="back" title="Back" aria-label="Back"><svg><use href="#i-back"/></svg></button>
+  <button type="button" id="forward" title="Forward" aria-label="Forward" hidden><svg><use href="#i-forward"/></svg></button>
+  <button type="button" id="reload" title="Refresh (F5)" aria-label="Refresh"><svg><use href="#i-reload"/></svg></button>
+  <button type="button" id="home" title="Home" aria-label="Home"><svg><use href="#i-home"/></svg></button>
+  <div id="pill">
+    <span id="security" hidden><svg aria-hidden="true"><use/></svg><span></span></span>
+    <div id="field">
+      <input id="url" aria-label="Address and search" placeholder="Search or enter web address" autocomplete="off" spellcheck="false">
+      <div id="pretty" aria-hidden="true"></div>
+    </div>
+    <button type="button" id="key" title="Passwords" aria-label="Passwords for this site" aria-haspopup="menu" hidden><svg><use href="#i-key"/></svg></button>
+    <button type="button" id="wiki" title="Wiki Mode (F9). Right-click for options." aria-label="Wiki Mode" aria-pressed="false" hidden><svg><use href="#i-wiki"/></svg><span></span></button>
+    <button type="button" id="shield" title="Ad and tracker blocking" aria-haspopup="menu" hidden><svg><use/></svg><span id="blocked"></span></button>
+    <button type="button" id="star" title="Bookmark this page (Ctrl+D)" aria-label="Bookmark this page" aria-pressed="false"><svg><use href="#i-star"/></svg></button>
+  </div>
+  <button type="button" id="update" class="notice" title="A security update for the web engine is ready. Your tabs will come back." hidden><span><span class="long">Restart to update</span><span class="short">Update</span></span></button>
+  <button type="button" id="hung" class="notice" title="Loads this page again. What you typed in it is lost." hidden><span>Not responding<span class="long">. Reload page</span></span></button>
+  <button type="button" id="downloads" title="Downloads (Ctrl+J)" aria-label="Downloads" aria-haspopup="menu" hidden><svg><use href="#i-download"/></svg><progress hidden></progress></button>
+  <button type="button" id="bookmarks" title="Bookmarks" aria-label="Bookmarks" aria-haspopup="menu"><svg><use href="#i-favorites"/></svg></button>
+  <button type="button" id="more" title="Settings and more" aria-label="Settings and more" aria-haspopup="menu"><svg><use href="#i-more"/></svg></button>
+</form>
+<div id="bar" role="toolbar" aria-label="Bookmarks bar" hidden></div>
+<ul id="found" role="listbox" aria-label="Suggestions" hidden></ul>
+<div id="menus"></div>
+<script>
+/* shared.js */
+  let shown, editing = false, state, page = 0, pages = 1, placed, following;
+  const TAB_WIDTH = 100, PIN_WIDTH = 40;
+  const nodes = new Map(), still = matchMedia('(prefers-reduced-motion: reduce)');
+  let known = new Set(), drawn, dragging = false;
+
+  function tabIcon(t) {
+    if (t.loading) return el('i', 'spin');
+    if (t.icon === 'spider') return image('/* icon.png */');
+    return t.icon.startsWith('data:') ? image(t.icon) : icon(t.icon);
+  }
+  // Shows the site's name darker than the rest, so a lookalike address is easier to spot.
+  function prettyUrl(url) {
+    const host = /^https?:/i.test(url) && URL.canParse(url) ? new URL(url).host : '';
+    const at = host ? url.indexOf(host) : -1;
+    if (at < 0) return [url];
+    const b = document.createElement('b');
+    b.textContent = host;
+    return [url.slice(0, at), b, url.slice(at + host.length)];
+  }
+
+  /** Tabs that don't fit at a readable width go on further pages. */
+  function renderTabs(s) {
+    if (dragging) return;
+    const pins = s.tabs.filter(t => t.pinned), rest = s.tabs.filter(t => !t.pinned), least = parseFloat(getComputedStyle($('grip')).minWidth);
+    const pager = 55, room = $('tabs').offsetWidth + $('grip').offsetWidth + ($('pager').hidden ? 0 : pager) - least - pins.length * PIN_WIDTH;
+    let fit = Math.max(1, Math.floor(room / TAB_WIDTH));
+    if (rest.length > fit) fit = Math.max(1, Math.floor((room - pager) / TAB_WIDTH));
+    pages = Math.max(1, Math.ceil(rest.length / fit));
+    // Follows the active tab, unless the user turned to another page since choosing it.
+    const index = rest.findIndex(t => t.id === s.active), own = index < 0 ? Math.min(page, pages - 1) : Math.floor(index / fit), place = s.active + ' ' + fit;
+    if (place !== placed) following = true;
+    placed = place;
+    page = following ? own : Math.min(page, pages - 1);
+    following = page === own;
+    $('pager').hidden = pages < 2;
+    $('pager').firstChild.textContent = `${page + 1}/${pages}`;
+    $('pager').title = 'Show more tabs';
+    $('pager').setAttribute('aria-label', `Show more tabs, page ${page + 1} of ${pages}`);
+    const wanted = [...pins, ...rest.slice(page * fit, (page + 1) * fit)], keep = new Set(wanted.map(t => t.id)), all = new Set(s.tabs.map(t => t.id));
+    // Only opening and closing are animated, not turning the page.
+    const view = page + ' ' + fit, lively = view === drawn && !still.matches;
+    drawn = view;
+    for (const node of [...$('tabs').children]) {
+      if (node.inert) { if (!lively) node.remove(); continue; }
+      if (keep.has(node.tab)) continue;
+      nodes.delete(node.tab);
+      if (!lively || all.has(node.tab)) { node.remove(); continue; }
+      node.inert = true;
+      node.classList.remove('on');
+      node.animate([{}, { width: '0px', opacity: 0 }], { duration: 120, easing: 'ease-out' }).onfinish = () => node.remove();
+    }
+    let at = $('tabs').firstChild;
+    for (const t of wanted) {
+      const fresh = !nodes.has(t.id), node = nodes.get(t.id) ?? tabNode(t.id);
+      showTab(node, t, t.id === s.active);
+      while (at?.inert) at = at.nextSibling;
+      if (at === node) at = at.nextSibling; else $('tabs').insertBefore(node, at);
+      if (fresh && lively && !known.has(t.id)) node.animate([{ width: '0px', opacity: 0 }, {}], { duration: 140, easing: 'ease-out' });
+    }
+    known = all;
+  }
+  /** One tab. It stays the same element for as long as it shows, so it keeps the keyboard and its spinner. */
+  function tabNode(id) {
+    const name = el('button', 'name', el('i', ''), el('span', '')), sound = el('button', 'sound'), close = el('button', 'close', icon('x')), node = el('div', 'tab', name, sound, close);
+    node.tab = id;
+    name.setAttribute('role', 'tab');
+    name.onpointerdown = e => { if (e.button === 0) { choose(id); hold(e, node, name); } };
+    name.onclick = e => { if (!e.detail) choose(id); }; // From the keyboard. The mouse chose it when it was pressed.
+    sound.onclick = () => send('mute ' + id);
+    close.onclick = () => send('close ' + id);
+    node.onauxclick = e => { if (e.button === 1) send('close ' + id); };
+    node.oncontextmenu = e => { e.preventDefault(); menuAt(node, 'tabMenu ' + id, e); };
+    nodes.set(id, node);
+    return node;
+  }
+  function showTab(node, t, on) {
+    const now = JSON.stringify([t, on]);
+    if (node.now === now) return;
+    node.now = now;
+    const [name, sound, close] = node.children, picture = t.loading ? '' : t.icon;
+    if (node.picture !== picture) { node.picture = picture; name.firstChild.replaceWith(tabIcon(t)); }
+    name.lastChild.textContent = t.title;
+    name.title = t.title + (t.asleep ? ' (unloaded to save memory)' : '') + (t.muted ? ' (muted)' : t.audible ? ' (playing sound)' : '');
+    name.setAttribute('aria-selected', on);
+    name.setAttribute('aria-label', name.title);
+    sound.hidden = !t.audible && !t.muted;
+    sound.title = t.muted ? 'Unmute tab' : 'Mute tab';
+    sound.setAttribute('aria-label', sound.title);
+    sound.replaceChildren(icon(t.muted ? 'muted' : 'sound'));
+    close.setAttribute('aria-label', 'Close ' + t.title);
+    node.className = 'tab' + (on ? ' on' : '') + (t.pane ? ' pane' : '') + (t.asleep ? ' asleep' : '') + (t.pinned ? ' pin' : '');
+  }
+  /** Shows the choice at once. Loading the page can keep the browser busy for a moment. */
+  function choose(id) {
+    if (state.active !== id) { state.active = id; renderTabs(state); }
+    send('select ' + id);
+  }
+  /** Lets the pointer drag a tab. The others move out of its way, and the browser hears the new place at the end. */
+  function hold(e, node, name) {
+    let from = e.clientX, moved = false;
+    name.setPointerCapture(e.pointerId);
+    const beside = way => { let n = node[way]; while (n?.inert) n = n[way]; return n && n.classList.contains('pin') === node.classList.contains('pin') ? n : null; };
+    const swap = (n, way) => {
+      const width = n.offsetWidth;
+      if (way > 0) node.before(n); else node.after(n);
+      from += way * width;
+      if (!still.matches) n.animate([{ translate: way * node.offsetWidth + 'px' }, { translate: '0px' }], { duration: 120, easing: 'ease-out' });
+    };
+    name.onpointermove = e => {
+      if (!moved && Math.abs(e.clientX - from) < 8) return;
+      moved = dragging = true;
+      node.classList.add('held');
+      for (let left = $('tabs').childElementCount; left--;) {
+        const by = e.clientX - from, next = beside('nextElementSibling'), before = beside('previousElementSibling');
+        node.style.translate = by + 'px';
+        if (next && by > next.offsetWidth / 2) swap(next, 1); else if (before && -by > before.offsetWidth / 2) swap(before, -1); else break;
+      }
+    };
+    name.onlostpointercapture = () => {
+      name.onpointermove = name.onlostpointercapture = null;
+      if (!moved) return;
+      dragging = false;
+      node.classList.remove('held');
+      node.style.translate = '';
+      const others = state.tabs.filter(t => t.id !== node.tab), before = beside('previousElementSibling'), next = beside('nextElementSibling');
+      const place = before ? others.findIndex(t => t.id === before.tab) + 1 : next ? others.findIndex(t => t.id === next.tab) : -1, tab = state.tabs.find(t => t.id === node.tab);
+      if (tab && place >= 0) { others.splice(place, 0, tab); state.tabs = others; send(`move ${tab.id} ${place}`); }
+      renderTabs(state);
+    };
+  }
+  function render(s) {
+    renderTabs(state = s);
+    const url = s.url === 'about:blank' ? '' : s.url;
+    $('back').disabled = !s.back;
+    $('forward').hidden = !s.forward;
+    $('security').hidden = !s.security;
+    $('security').className = s.security === 'secure' ? '' : 'bad';
+    $('hung').hidden = !s.hung;
+    if (document.body.classList.toggle('private', s.private) === $('badge').hidden) { $('badge').hidden = !s.private; renderTabs(s); } // It takes room from the tabs.
+    $('security').querySelector('use').setAttribute('href', s.security === 'secure' ? '#i-lock' : '#i-warn');
+    $('security').querySelector('span').textContent = s.security === 'secure' ? '' : 'Not secure';
+    $('star').hidden = !url || url.startsWith('charlotte:');
+    $('key').hidden = !s.key;
+    $('shield').hidden = s.shield === null;
+    $('shield').className = s.shield ? '' : 'off';
+    $('shield').querySelector('use').setAttribute('href', s.shield ? '#i-shield' : '#i-shield-off');
+    setBlocked(s.blocked);
+    $('wiki').hidden = !s.wiki;
+    $('wiki').setAttribute('aria-pressed', !!s.wiki && s.wiki !== 'off');
+    $('wiki').querySelector('span').textContent = s.wikiFailed ? s.wiki === 'strict' ? 'Nothing to show without scripts' : "Can't simplify this page"
+      : s.wiki === 'strict' ? 'Some interactive buttons may be disabled' : '';
+    $('star').setAttribute('aria-pressed', s.bookmarked);
+    $('split').setAttribute('aria-pressed', s.split);
+    $('split').title = s.split ? 'Close split screen' : 'Split screen';
+    $('edge').hidden = s.maximized;
+    $('max').title = s.maximized ? 'Restore' : 'Maximize';
+    $('max').setAttribute('aria-label', $('max').title);
+    $('max').querySelector('use').setAttribute('href', s.maximized ? '#i-restore' : '#i-max');
+    // Don't overwrite what the user is typing unless they changed tab.
+    if (s.active !== shown || !editing || document.activeElement !== $('url')) { $('url').value = url; $('pretty').replaceChildren(...prettyUrl(url)); editing = false; }
+    shown = s.active;
+  }
+  function showUpdate() { $('update').hidden = false; }
+  function setBlocked(count) {
+    $('blocked').textContent = count > 999 ? '999+' : count || '';
+    $('shield').setAttribute('aria-label', `Ad and tracker blocking: ${count} blocked`);
+  }
+  function renderBar(items) {
+    $('bar').hidden = !items;
+    if (!items) return;
+    $('bar').replaceChildren(...items.map(item => {
+      const b = el('button', '', item.folder ? icon('folder') : item.icon ? image(item.icon) : icon('globe'), el('span', '', item.title || 'Untitled'));
+      b.title = item.title;
+      b.onclick = e => item.folder ? menuAt(b, 'folder ' + item.id, e) : send('openBookmark ' + item.id);
+      b.oncontextmenu = e => { e.preventDefault(); menuAt(b, 'barMenu ' + item.id, e); };
+      return b;
+    }));
+    if (!items.length) $('bar').append(el('p', '', 'Pages you star appear here.'));
+  }
+  // --- Menus. They're drawn here, over the page: `overlay` tells the browser which spots to uncover.
+  const SHADOW = 14;
+  let opener, closedBy, levels = [], room = 0, hover, quiet = false, last, turn = 0;
+  function menuAt(node, command, event) {
+    // The press on the button already closed its menu.
+    if (event?.type === 'click' && event.detail && closedBy === node) { closedBy = null; return; }
+    const box = node.getBoundingClientRect(), x = event?.type === 'contextmenu' && event.clientX;
+    opener = { node, left: x || box.left, right: x || box.right, bottom: box.bottom };
+    quiet = false;
+    send(last = command);
+  }
+  /** Opens a menu at a box in the page. The page keeps the keyboard, unless the user asked with a key. */
+  function menuOverPage([left, top, right, bottom], keys, login) {
+    opener = { node: null, left, top, right, bottom };
+    quiet = !keys;
+    send(last = login ? 'login' : 'person');
+  }
+  function offerPassword() { menuAt($('key'), 'key'); quiet = true; }
+  function menuAgain() { quiet = false; send(last); }
+  function openMenu(items, height) {
+    closeMenu();
+    room = height;
+    document.body.classList.add('open');
+    send('room');
+    const menu = addLevel(items);
+    if (!quiet) (menu.querySelector('input') ?? menu).focus();
+  }
+  function closeMenu() {
+    if (!levels.length) return;
+    dropLevels(0);
+    turn++;
+    document.body.classList.remove('open');
+    send('overlay');
+  }
+  function dropLevels(count) {
+    clearTimeout(hover);
+    for (const level of levels.splice(count)) { level.menu.remove(); level.row?.setAttribute('aria-expanded', false); }
+  }
+  function addLevel(items, row) {
+    const menu = el('div', 'menu'), depth = levels.length;
+    menu.setAttribute('role', 'menu');
+    menu.tabIndex = -1;
+    if (items.some(i => i.zoom)) menu.classList.add('wide');
+    menu.append(...items.map(item => menuRow(item, depth)));
+    $('menus').append(menu);
+    const width = menu.offsetWidth, from = row?.getBoundingClientRect() ?? opener;
+    let left = row ? from.right + 2 : from.left, top = row ? from.top - 7 : from.bottom + 3;
+    if (left + width > innerWidth - 6) left = row ? from.left - width - 2 : from.right - width;
+    if (!row && opener.top !== undefined && top + menu.offsetHeight > room - 6) top = Math.max(6, opener.top - menu.offsetHeight - 3);
+    if (row) top = Math.max(6, Math.min(top, room - menu.offsetHeight - 6));
+    menu.style.left = Math.max(6, Math.min(left, innerWidth - width - 6)) + 'px';
+    menu.style.top = top + 'px';
+    menu.style.maxHeight = room - top - 6 + 'px';
+    levels.push({ menu, row });
+    showLevels();
+    return menu;
+  }
+  // --- Downloads. The browser decides what each row says and which buttons it has.
+  let downloads = { rows: [] };
+  function setDownloads(d) {
+    downloads = d;
+    if (d.busy) $('downloads').hidden = false;
+    $('downloads').className = d.bad ? 'bad' : '';
+    $('downloads').lastChild.hidden = !d.busy || d.bad;
+    if (d.part === null) $('downloads').lastChild.removeAttribute('value'); else $('downloads').lastChild.value = d.part;
+    const box = document.querySelector('.downloads'), height = box?.offsetHeight;
+    if (box) drawDownloads(box);
+    if (box && box.offsetHeight !== height) showLevels();
+  }
+  /** Shows the list. If it's open already, it has just been drawn again. */
+  function openDownloads(keys) {
+    $('downloads').hidden = false;
+    if (document.querySelector('.downloads')) return;
+    menuAt($('downloads'), 'downloads');
+    quiet = !keys;
+  }
+  function askQuit() { $('downloads').hidden = false; menuAt($('downloads'), 'quitMenu'); }
+  function drawDownloads(box) {
+    const held = document.activeElement?.dataset?.key;
+    box.replaceChildren(...downloads.rows.map(row => {
+      const name = el(row.open ? 'button' : 'span', row.open ? 'open' : '', row.name), line = el('small', '', row.from ? `${row.line}${row.line.endsWith('.') ? ' From ' : ', from '}${row.from}` : row.line);
+      name.title = row.open ? 'Open ' + row.name : row.name;
+      if (row.open) { name.dataset.key = 'open ' + row.id; name.onclick = () => { closeMenu(); send('download open ' + row.id); }; }
+      const node = el('div', 'file' + (row.bad ? ' bad' : ''), icon(row.bad ? 'warn' : 'download'), el('div', '', name, line));
+      const buttons = row.buttons.map(([what, symbol, label], i) => {
+        const b = el('button', symbol ? '' : 'word' + (i ? '' : ' first'), symbol ? icon(symbol) : label);
+        b.title = label;
+        b.setAttribute('aria-label', `${label}: ${row.name}`);
+        b.dataset.key = what + ' ' + row.id;
+        b.onclick = () => send('download ' + b.dataset.key);
+        return b;
+      });
+      node.append(...buttons);
+      if (row.part !== null) { const bar = el('progress', ''); bar.value = row.part; bar.setAttribute('aria-label', row.name); node.append(bar); }
+      return node;
+    }));
+    if (!downloads.rows.length) box.append(el('p', '', 'Files you download appear here.'));
+    if (held) box.querySelector(`[data-key="${held}"]`)?.focus();
+  }
+  /** Uncovers the menus once they are on the screen. Any earlier, the user would see an empty or half-drawn box. */
+  function showLevels() {
+    const now = ++turn, big = () => innerHeight >= room - 2;
+    const uncover = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (now !== turn || !levels.length) return;
+      send('overlay ' + levels.map(({ menu }) => { const b = menu.getBoundingClientRect(); return [b.left - SHADOW, b.top, b.width + 2 * SHADOW, b.height + SHADOW].join(' '); }).join(';'));
+    }));
+    if (big()) return uncover();
+    addEventListener('resize', function grown() { if (big() || now !== turn) { removeEventListener('resize', grown); uncover(); } });
+  }
+  function menuRow(item, depth) {
+    if (item.downloads) { const box = el('div', 'downloads'); drawDownloads(box); return box; }
+    if (!item.label) return el('hr', '');
+    const picture = item.icon.startsWith('data:') ? image(item.icon) : icon(item.icon || 'none');
+    if (item.password) {
+      const box = el('input', ''), unlock = el('button', '', 'Unlock'), form = el('form', '', picture, box, unlock);
+      box.type = 'password';
+      box.placeholder = item.label;
+      box.setAttribute('aria-label', item.label);
+      form.onsubmit = e => { e.preventDefault(); const text = box.value; if (!text) return; closeMenu(); send(item.command + ' ' + text); };
+      return form;
+    }
+    if (item.zoom) {
+      const button = (name, label, command) => {
+        const b = el('button', '', icon(name));
+        b.title = label;
+        b.setAttribute('role', 'menuitem');
+        b.setAttribute('aria-label', label);
+        b.onclick = () => { if (command === 'fullscreen') closeMenu(); send(command); };
+        return b;
+      };
+      const percent = el('output', '', item.zoom + '%');
+      percent.id = 'percent';
+      return el('div', 'item zoom', picture, el('span', '', item.label), button('minus', 'Zoom out', 'zoom out'), percent, button('new', 'Zoom in', 'zoom in'), button('expand', 'Full screen (F11)', 'fullscreen'));
+    }
+    const b = el('button', 'item', picture, el('span', '', item.label)), parent = item.children.length > 0;
+    if (item.keys) b.append(el('small', '', item.keys));
+    if (item.checked) { b.append(icon('check')); b.lastChild.setAttribute('class', 'tick'); }
+    if (parent) { b.append(icon('next')); b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', false); }
+    b.setAttribute('role', item.checked === null ? 'menuitem' : 'menuitemcheckbox');
+    if (item.checked !== null) b.setAttribute('aria-checked', item.checked);
+    b.title = item.label.length > 40 ? item.label : '';
+    b.disabled = item.disabled;
+    const expand = () => { if (levels[depth + 1]?.row === b) return; dropLevels(depth + 1); addLevel(item.children, b); b.setAttribute('aria-expanded', true); };
+    b.onclick = () => { if (parent) expand(); else { closeMenu(); send(item.command); } };
+    b.onpointerenter = () => {
+      b.focus({ preventScroll: true });
+      clearTimeout(hover);
+      hover = setTimeout(() => { if (parent) expand(); else if (levels.length > depth + 1) { dropLevels(depth + 1); showLevels(); } }, 180);
+    };
+    b.expand = parent && expand;
+    return b;
+  }
+  $('menus').onkeydown = e => {
+    const depth = levels.findIndex(l => l.menu.contains(e.target));
+    if (depth < 0) return;
+    if (e.target.localName === 'input' && !['Escape', 'ArrowDown'].includes(e.key)) return;
+    const all = [...levels[depth].menu.querySelectorAll('button:not(:disabled)')], i = all.indexOf(e.target);
+    const to = { ArrowDown: all[(i + 1) % all.length], ArrowUp: all.at(i < 0 ? -1 : i - 1), Home: all[0], End: all.at(-1) }[e.key];
+    if (to) to.focus();
+    else if (e.key === 'ArrowRight' && e.target.expand) { e.target.expand(); levels.at(-1).menu.querySelector('button')?.focus(); }
+    else if (e.key === 'ArrowLeft' && depth) { const { row } = levels[depth]; dropLevels(depth); showLevels(); row.focus(); }
+    else if (e.key === 'Escape') { closeMenu(); if (opener.node) opener.node.focus(); else send('page'); }
+    else if (e.key === 'Tab') closeMenu();
+    else return;
+    e.preventDefault();
+  };
+  addEventListener('pointerdown', e => {
+    closedBy = null;
+    if (levels.length && !$('menus').contains(e.target)) { closedBy = opener.node; closeMenu(); }
+  }, true);
+  addEventListener('blur', closeMenu);
+  $('menus').oncontextmenu = e => e.preventDefault();
+
+  function go(text) { editing = false; send('go ' + text); }
+  function focusUrl() { $('url').focus(); $('url').select(); }
+
+  for (const id of ['back', 'forward', 'reload', 'home', 'new', 'min', 'max', 'split']) $(id).onclick = () => send(id);
+  $('close').onclick = () => send('quit');
+  $('pager').onclick = () => { page = (page + 1) % pages; following = false; renderTabs(state); };
+  addEventListener('resize', () => { if (state) renderTabs(state); });
+  $('update').onclick = () => send('restart');
+  $('hung').onclick = () => send('recover');
+  for (const id of ['list', 'shield', 'key', 'star', 'downloads', 'bookmarks', 'more']) $(id).onclick = e => menuAt(e.currentTarget, id === 'star' ? 'star menu' : id, e);
+  $('wiki').onclick = () => send('wiki');
+  $('wiki').oncontextmenu = e => { e.preventDefault(); menuAt(e.currentTarget, 'wikiMenu'); };
+  $('edge').onmousedown = e => { if (e.button === 0) send('resize'); };
+  $('url').onfocus = () => $('url').select();
+  // A click on the page or the tab strip leaves the selection behind.
+  $('url').onblur = () => {
+    $('url').setSelectionRange(0, 0);
+    getSelection().removeAllRanges();
+    if (document.activeElement !== $('url')) editing = false; // It still is when only the window lost the focus.
+  };
+  $('url').oninput = () => { editing = true; $('pretty').textContent = $('url').value; };
+  $('url').onkeydown = e => { if (e.key === 'Escape') { editing = false; send('refresh'); } };
+  // The list sits below the bar, over the page, so its place has to be uncovered.
+  const closeSuggestions = addSuggestions($('url'), $('found'), go, rows => send('panel ' + (rows ? rows * 32 + 9 : 0)));
+  document.querySelector('form').onsubmit = e => { e.preventDefault(); closeSuggestions(); go($('url').value); };
+  send('ready');
+</script>
+</html>
