@@ -614,7 +614,7 @@ impl Browser {
             show = ids.get(active).copied();
         } else {
             for arg in args.iter().filter(|arg| *arg != PRIVATE) {
-                show = show.or(Some(self.add_tab(&to_url(arg))));
+                show = show.or(Some(self.add_tab(&start_url(arg))));
             }
         }
         let id = show.unwrap_or_else(|| self.add_tab("about:blank"));
@@ -1586,6 +1586,15 @@ impl Browser {
         let tab = self.active_tab();
         let page = tab.view.as_ref();
         match command {
+            "isDefault" | "makeDefault" => {
+                let (proxy, make) = (self.proxy.clone(), command == "makeDefault");
+                thread::spawn(move || {
+                    let done = if make { native::make_default() } else { Ok(()) };
+                    let trouble = done.err().map(|error| error.to_string());
+                    send(&proxy, Msg::Script(ui, format!("setDefault({}, {})", native::is_default(), json!(trouble))));
+                });
+                return Ok(());
+            }
             "ready" => {
                 if let Ui::Home(pane) = ui
                     && let Some(home) = self.homes.get_mut(pane)
@@ -2300,6 +2309,12 @@ fn bounds(area: Area) -> Rect {
     }
 }
 
+/// The address for what the program was started with.
+fn start_url(arg: &str) -> String {
+    let path = Path::new(arg);
+    if path.is_absolute() { native::file_url(path) } else { to_url(arg) }
+}
+
 fn focus_script(sites: &[String]) -> String {
     include_str!("focus.js").replace("/* sites */", &json!(sites).to_string())
 }
@@ -2648,7 +2663,14 @@ fn main() {
 
 fn run() -> AnyResult {
     let data_dir = PathBuf::from(std::env::var("LOCALAPPDATA")?).join("Charlotte");
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    let mut args: Vec<_> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == native::LINK) {
+        // All of it is the address, whatever it looks like.
+        args = vec![start_url(&args.split_off(1).join(" "))];
+    }
+    if native::hand_over(&data_dir, &args) {
+        return Ok(());
+    }
     let private = args.first().is_some_and(|arg| arg == PRIVATE);
     let mut restarted = None;
     if let [first, engine, number] = args.as_slice()
@@ -2677,6 +2699,10 @@ fn run() -> AnyResult {
 
     let hwnd = HWND(window.hwnd() as _);
     native::extend_into_title_bar(hwnd)?;
+    if !private {
+        let links = proxy.clone();
+        native::take_addresses(hwnd, &data_dir, move |url| send(&links, Msg::NewTab(url)))?;
+    }
     let place = std::fs::read(data_dir.join(PLACE)).ok().and_then(|text| serde_json::from_slice(&text).ok());
     if let Some((area, maximized)) = place {
         native::set_place(hwnd, area, behind, minimized)?;

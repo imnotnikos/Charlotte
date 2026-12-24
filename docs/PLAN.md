@@ -240,6 +240,8 @@ Charlotte adds two of its own: `charlotte.exe` and the toolbar page.
   of each process and has "End task", so Charlotte doesn't need its own
 - [x] Inspect, in the menu of a page, in the "..." menu, and on F12 and Ctrl+Shift+I. These are the engine's own developer
   tools, in a window of their own. They stay off for the browser's own pages
+- [x] Default browser, from Settings. Windows only lets the user choose, so the button opens the right place in its settings.
+  Links from other programs go to a window that's already open, but never to a private one
 - [x] Everything hidden is in efficiency mode, including the Home Tab: all hidden page processes were idle and "eco"
 - [x] The spare process is on, and holds 3 MB, so it stays
 - [x] The back/forward cache is left as the engine has it. Turning it off changed neither the memory after six pages (247 and

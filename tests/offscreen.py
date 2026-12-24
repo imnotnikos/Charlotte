@@ -37,6 +37,8 @@ for line in sys.stdin:
             h = next(h for h, t, c in windows(True) if c == 'Chrome_WidgetWin_1' and not t)
             for key in (0x26, 0x0D): u.PostMessageW(h, 0x100, key, 1); time.sleep(.1)
             say({'ok': 1})
+        elif a[0] == 'again':  # starts it once more, with these arguments
+            other = PI(); assert k.CreateProcessW(None, C.create_unicode_buffer(' '.join(f'"{x}"' for x in [sys.argv[1], *a[1:]])), None, None, False, 0, None, None, C.byref(si), C.byref(other)); say({'ok': 1})
         elif a[0] == 'move': u.SetWindowPos(main()[0], None, *map(int, a[1:]), 0x14); say({'ok': 1})
         elif a[0] == 'kill': k.TerminateProcess(W.HANDLE(pi.p), 1); say({'ok': 1})
         elif a[0] == 'restore': u.ShowWindow(main()[0], 9); say({'ok': 1})

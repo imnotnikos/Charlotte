@@ -22,7 +22,7 @@ pub fn as_address(input: &str) -> Option<String> {
     if let Some(screen) = lower.strip_prefix("charlotte://") {
         return Some(format!("about:blank#{}", screen.trim_end_matches('/')));
     }
-    if ["http://", "https://", "file:///", "about:"].iter().any(|s| lower.starts_with(s)) {
+    if ["http://", "https://", "file://", "about:"].iter().any(|s| lower.starts_with(s)) {
         return Some(text.into());
     }
     if text.contains(char::is_whitespace) {

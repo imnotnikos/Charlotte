@@ -19,6 +19,9 @@ const NOTICES: [(&str, &str); 2] =
 
 /// Installs or removes Charlotte if this start is about that. Otherwise it's a normal start.
 pub fn run() -> AnyResult<bool> {
+    if env::args().nth(1).is_some_and(|arg| arg == native::LINK) {
+        return Ok(false); // What follows comes from another program, and must not remove anything.
+    }
     let this = env::current_exe()?;
     let silent = env::args().any(|arg| arg == SILENT);
     let remove = env::args().any(|arg| arg == REMOVE);
@@ -71,6 +74,7 @@ fn install(this: &Path, folder: &Path, link: &Path, silent: bool) -> AnyResult {
     ] {
         native::set_registry(KEY, name, value)?;
     }
+    native::register_browser("Software", &program)?;
     if !silent {
         Command::new(program).spawn()?;
     }
@@ -90,6 +94,7 @@ fn uninstall(folder: &Path, link: &Path, silent: bool) -> AnyResult {
         fs::remove_file(link)?;
     }
     native::delete_registry(KEY)?;
+    native::unregister_browser("Software")?;
     let files = NOTICES.map(|(name, _)| format!("Charlotte\\{name}")).join(" ");
     // Only its own files, and the folder only if nothing else is in it. The names are relative, so no path needs quoting.
     let command = format!("/c ping -n 3 127.0.0.1 >nul & del /q {files} Charlotte\\charlotte.old & rmdir Charlotte");

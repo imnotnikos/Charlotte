@@ -126,6 +126,7 @@
     <section data-part="system" data-icon="window" data-name="System and performance">
       <h2>System and performance</h2>
       <div class="card">
+        <div class="line"><span>Default browser<small id="isDefault" role="status"></small></span><button class="btn" id="makeDefault" hidden>Make default</button></div>
         <label class="line"><span>Memory saver<small>Unloads background tabs. They load again when you go back to them. Tabs that play sound, download something or hold a form you filled in or sent are kept.</small></span><input type="checkbox" class="switch" data-set="memorySaver"></label>
         <label class="line"><span>Background tabs to keep loaded<small>One more unloads the one you use least.</small></span>
           <select data-set="loadedTabs"><option value="1">1<option value="3">3<option value="5">5<option value="10">10<option value="0">No limit</select></label>
@@ -206,6 +207,15 @@
   }
   $('dangerBack').onclick = () => send('leave');
   $('lookFor').oninput = find;
+  // The user can also change it in the system's settings meanwhile.
+  function setDefault(on, trouble) {
+    $('isDefault').textContent = on ? 'Links from other programs open in Charlotte.' : 'Links from other programs open in another browser.';
+    $('makeDefault').hidden = on;
+    if (trouble) notice(trouble);
+  }
+  $('makeDefault').onclick = () => send('makeDefault');
+  addEventListener('focus', () => send('isDefault'));
+  send('isDefault');
   function setAbout(a) { $('version').textContent = a.version; $('engine').textContent = 'WebView2 engine ' + a.engine; }
 
   // --- Settings that are one value in home.json, and lists of sites

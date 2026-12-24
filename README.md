@@ -21,6 +21,7 @@ websites. That keeps the program itself at about 4 MB, while Microsoft keeps the
 - **Passwords and autofill**, encrypted with a master password. Import them from Edge, Chrome or Firefox, and click a
   sign-in or address box to fill it in.
 - **History and Settings** screens with search.
+- **Default browser:** choose it in Settings under System and performance. Links from other programs open as tabs.
 - **Split view:** two pages side by side, with a divider you can drag.
 - **Always in Focus:** pick sites that shouldn't notice when you switch away. They keep running at full speed.
 - **Wiki Mode (F9)** turns a page into plain text, images and working buttons, with a contents box. Pick a look, hide

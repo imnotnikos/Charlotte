@@ -1,13 +1,14 @@
 //! The few things tao doesn't cover: the title bar, uncovering parts of a view, and painting behind the panes.
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
+    hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
     time::Duration,
 };
 
 use windows::{
     Win32::{
-        Foundation::{COLORREF, CloseHandle, ERROR_FILE_NOT_FOUND, HWND, LPARAM, LRESULT, RECT, WPARAM},
+        Foundation::{COLORREF, CloseHandle, ERROR_FILE_NOT_FOUND, HANDLE, HWND, LPARAM, LRESULT, RECT, WPARAM},
         Graphics::Gdi::*,
         Security::WinTrust::*,
         Storage::FileSystem::{FILE_ATTRIBUTE_HIDDEN, SetFileAttributesW},
@@ -15,30 +16,35 @@ use windows::{
             CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
             IPersistFile,
         },
-        System::Registry::{HKEY_CURRENT_USER, REG_SZ, RegDeleteKeyW, RegSetKeyValueW},
+        System::DataExchange::COPYDATASTRUCT,
+        System::Registry::{HKEY_CURRENT_USER, REG_SZ, RegDeleteKeyValueW, RegDeleteTreeW, RegSetKeyValueW},
         System::SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX},
         System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
         UI::{
             HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
             Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
             Shell::{
-                Common::COMDLG_FILTERSPEC, DefSubclassProc, FOLDERID_Downloads, FOS_DONTADDTORECENT,
-                FOS_FORCEFILESYSTEM, FileSaveDialog, IFileSaveDialog, IShellItem, IShellLinkW, KF_FLAG_DEFAULT,
-                QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHGetKnownFolderItem,
+                ASSOCF_NONE, ASSOCSTR_PROGID, AssocQueryStringW, Common::COMDLG_FILTERSPEC, DefSubclassProc,
+                FOLDERID_Downloads, FOS_DONTADDTORECENT, FOS_FORCEFILESYSTEM, FileSaveDialog, IFileSaveDialog,
+                IShellItem, IShellLinkW, KF_FLAG_DEFAULT, QUNS_BUSY, QUNS_PRESENTATION_MODE,
+                QUNS_RUNNING_D3D_FULL_SCREEN, SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify, SHGetKnownFolderItem,
                 SHQueryUserNotificationState, SIGDN_FILESYSPATH, SetWindowSubclass, ShellExecuteW, ShellLink,
             },
             WindowsAndMessaging::*,
         },
     },
-    core::{HSTRING, Interface, PCWSTR, Result, h},
+    core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, Result, h},
 };
 
-use crate::panes::Area;
+use crate::{address::is_web, panes::Area};
+
+type OnAddress = Box<dyn Fn(String)>;
 
 thread_local! {
     // All windows live on the main thread.
     static PAINT: Cell<(u32, u32, Option<Area>)> = const { Cell::new((0, 0, None)) };
     static MIN_WIDTH: Cell<i32> = const { Cell::new(0) };
+    static ON_ADDRESS: RefCell<Option<OnAddress>> = const { RefCell::new(None) };
 }
 
 impl Area {
@@ -83,6 +89,17 @@ unsafe extern "system" fn frame_proc(
             }
             let _ = EndPaint(hwnd, &info);
             return LRESULT(0);
+        }
+        if msg == WM_COPYDATA {
+            let sent = &*(lparam.0 as *const COPYDATASTRUCT);
+            if sent.dwData != ADDRESS || sent.lpData.is_null() || sent.cbData as usize > MAX_ADDRESS {
+                return LRESULT(0);
+            }
+            let bytes = std::slice::from_raw_parts(sent.lpData.cast::<u8>(), sent.cbData as usize);
+            let url = std::str::from_utf8(bytes).ok().filter(|url| is_web(url));
+            let taken = url
+                .is_some_and(|url| ON_ADDRESS.with_borrow(|open| open.as_ref().map(|open| open(url.into())).is_some()));
+            return LRESULT(taken as isize);
         }
         if msg == WM_GETMINMAXINFO {
             let result = DefSubclassProc(hwnd, msg, wparam, lparam);
@@ -312,11 +329,174 @@ pub fn set_registry(key: &str, name: &str, value: &str) -> Result<()> {
     unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, &key, &name, REG_SZ.0, Some(text.as_ptr().cast()), bytes).ok() }
 }
 
+/// Deletes a key with everything in it.
 pub fn delete_registry(key: &str) -> Result<()> {
-    let result = unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, &HSTRING::from(key)) };
+    let result = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(key)) };
     if result == ERROR_FILE_NOT_FOUND { Ok(()) } else { result.ok() }
+}
+
+/// Marks an address from another program, which comes after it as one whole argument.
+pub const LINK: &str = "--link";
+const PAGE: &str = "CharlotteHTML";
+const REGISTERED: &str = r"RegisteredApplications";
+const CLIENT: &str = r"Clients\StartMenuInternet\Charlotte";
+
+/// Tells Windows that Charlotte is a browser. `base` is "Software", except in tests.
+pub fn register_browser(base: &str, program: &Path) -> Result<()> {
+    let (icon, start) = (format!("{},0", program.display()), format!("\"{}\"", program.display()));
+    let open = format!("{start} {LINK} \"%1\"");
+    let (page, client) = (format!(r"{base}\Classes\{PAGE}"), format!(r"{base}\{CLIENT}"));
+    let abilities = format!(r"{client}\Capabilities");
+    for (key, name, value) in [
+        (&page, "", "Web page"),
+        (&format!(r"{page}\DefaultIcon"), "", &icon),
+        (&format!(r"{page}\shell\open\command"), "", &open),
+        (&client, "", "Charlotte"),
+        (&format!(r"{client}\DefaultIcon"), "", &icon),
+        (&format!(r"{client}\shell\open\command"), "", &start),
+        (&abilities, "ApplicationName", "Charlotte"),
+        (&abilities, "ApplicationDescription", "Small web browser that is easy on memory"),
+        (&abilities, "ApplicationIcon", &icon),
+        (&format!(r"{abilities}\URLAssociations"), "http", PAGE),
+        (&format!(r"{abilities}\URLAssociations"), "https", PAGE),
+        (&format!(r"{abilities}\FileAssociations"), ".htm", PAGE),
+        (&format!(r"{abilities}\FileAssociations"), ".html", PAGE),
+        (&format!(r"{base}\{REGISTERED}"), "Charlotte", &format!(r"Software\{CLIENT}\Capabilities")),
+    ] {
+        set_registry(key, name, value)?;
+    }
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+    Ok(())
+}
+
+pub fn unregister_browser(base: &str) -> Result<()> {
+    delete_registry(&format!(r"{base}\Classes\{PAGE}"))?;
+    delete_registry(&format!(r"{base}\{CLIENT}"))?;
+    let key = HSTRING::from(format!(r"{base}\{REGISTERED}"));
+    let result = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, &key, h!("Charlotte")) };
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+    if result == ERROR_FILE_NOT_FOUND { Ok(()) } else { result.ok() }
+}
+
+/// Whether links from other programs open in Charlotte.
+pub fn is_default() -> bool {
+    let (mut name, mut length) = ([0u16; 200], 200);
+    let text = Some(PWSTR(name.as_mut_ptr()));
+    let result =
+        unsafe { AssocQueryStringW(ASSOCF_NONE, ASSOCSTR_PROGID, h!("https"), PCWSTR::null(), text, &mut length) };
+    result.is_ok() && String::from_utf16_lossy(&name[..(length as usize).saturating_sub(1)]) == PAGE
+}
+
+/// Windows only lets the user choose, so this opens the place in its settings.
+pub fn make_default() -> crate::AnyResult {
+    register_browser("Software", &std::env::current_exe()?)?;
+    let settings = h!("ms-settings:defaultapps?registeredAppUser=Charlotte");
+    let result = unsafe { ShellExecuteW(None, h!("open"), settings, None, None, SW_SHOWNORMAL) };
+    if result.0 as usize <= 32 { Err("Open Default apps in Windows' settings.".into()) } else { Ok(()) }
+}
+
+pub fn file_url(path: &Path) -> String {
+    let encode = |b: u8| match b {
+        b'\\' | b'/' => "/".to_string(),
+        b':' | b'.' | b'-' | b'_' => char::from(b).to_string(),
+        b if b.is_ascii_alphanumeric() => char::from(b).to_string(),
+        b => format!("%{b:02X}"),
+    };
+    let text: String = path.to_string_lossy().bytes().map(encode).collect();
+    // A folder of another computer already starts with two slashes.
+    if text.starts_with("//") { format!("file:{text}") } else { format!("file:///{text}") }
+}
+
+/// Marks what is sent as an address.
+const ADDRESS: usize = 0x4348_4152;
+const MAX_ADDRESS: usize = 1 << 20;
+const DATA: &HSTRING = h!("CharlotteData");
+
+/// Windows with the same data get the same number.
+fn data_number(data_dir: &Path) -> HANDLE {
+    let mut hasher = DefaultHasher::new();
+    data_dir.hash(&mut hasher);
+    HANDLE((hasher.finish() as usize | 1) as _)
+}
+
+/// From now on, addresses from other programs open in this window.
+pub fn take_addresses(hwnd: HWND, data_dir: &Path, open: impl Fn(String) + 'static) -> Result<()> {
+    ON_ADDRESS.set(Some(Box::new(open)));
+    unsafe { SetPropW(hwnd, DATA, Some(data_number(data_dir))) }
+}
+
+/// Gives addresses to the open window that was used last. Returns false if there is none that takes them.
+pub fn hand_over(data_dir: &Path, urls: &[String]) -> bool {
+    unsafe extern "system" fn look(hwnd: HWND, found: LPARAM) -> BOOL {
+        let (number, window) = unsafe { &mut *(found.0 as *mut (HANDLE, HWND)) };
+        if unsafe { GetPropW(hwnd, DATA) } == *number {
+            *window = hwnd;
+            return false.into(); // The first one is in front of the others.
+        }
+        true.into()
+    }
+    if urls.is_empty() || !urls.iter().all(|url| is_web(url)) {
+        return false;
+    }
+    let mut found = (data_number(data_dir), HWND::default());
+    unsafe {
+        let _ = EnumWindows(Some(look), LPARAM(&raw mut found as isize)); // Stopping early counts as an error.
+        let window = found.1;
+        if window.is_invalid() {
+            return false;
+        }
+        for (index, url) in urls.iter().enumerate() {
+            let data = COPYDATASTRUCT { dwData: ADDRESS, cbData: url.len() as u32, lpData: url.as_ptr() as _ };
+            let (mut taken, data) = (0, LPARAM(&raw const data as isize));
+            SendMessageTimeoutW(window, WM_COPYDATA, WPARAM(0), data, SMTO_ABORTIFHUNG, 5000, Some(&mut taken));
+            if taken == 0 {
+                return index > 0; // Opening a window for the rest would open the first ones twice.
+            }
+        }
+        if IsIconic(window).as_bool() {
+            let _ = ShowWindow(window, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(window);
+    }
+    true
 }
 
 pub fn show_error(message: &str) {
     unsafe { MessageBoxW(None, &HSTRING::from(message), h!("Charlotte can't start"), MB_ICONERROR) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_become_addresses() {
+        assert_eq!(file_url(Path::new(r"C:\a b\50%#1.html")), "file:///C:/a%20b/50%25%231.html");
+        assert_eq!(file_url(Path::new(r"\\pc\share\x.html")), "file://pc/share/x.html");
+    }
+
+    #[test]
+    fn registers_and_leaves_nothing_behind() {
+        use windows::Win32::System::Registry::{RRF_RT_REG_SZ, RegGetValueW};
+        let base = format!(r"Software\CharlotteTest{}", std::process::id());
+        let read = |key: &str, name: &str| {
+            let (mut text, mut bytes) = ([0u16; 300], 600);
+            let (key, name) = (HSTRING::from(format!(r"{base}\{key}")), HSTRING::from(name));
+            let data = Some(text.as_mut_ptr().cast());
+            let result =
+                unsafe { RegGetValueW(HKEY_CURRENT_USER, &key, &name, RRF_RT_REG_SZ, None, data, Some(&mut bytes)) };
+            result.is_ok().then(|| String::from_utf16_lossy(&text[..bytes as usize / 2 - 1]))
+        };
+        register_browser(&base, Path::new(r"C:\a b\charlotte.exe")).unwrap();
+        let command = read(r"Classes\CharlotteHTML\shell\open\command", "");
+        let https = read(r"Clients\StartMenuInternet\Charlotte\Capabilities\URLAssociations", "https");
+        let listed = read(REGISTERED, "Charlotte");
+        unregister_browser(&base).unwrap();
+        let left = [read(r"Classes\CharlotteHTML", ""), read(CLIENT, ""), read(REGISTERED, "Charlotte")];
+        delete_registry(&base).unwrap();
+        assert_eq!(command.as_deref(), Some(r#""C:\a b\charlotte.exe" --link "%1""#));
+        assert_eq!(https.as_deref(), Some(PAGE));
+        assert_eq!(listed.as_deref(), Some(r"Software\Clients\StartMenuInternet\Charlotte\Capabilities"));
+        assert_eq!(left, [None, None, None]);
+    }
 }

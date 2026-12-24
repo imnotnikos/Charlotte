@@ -539,6 +539,11 @@ try {
   check('Inspect in the menu of a page opens the developer tools', await until(tools), await ask('titles'));
   check('and shows what was clicked', await until(async () => (await chosen())?.includes('id="p"'), 15000), await chosen());
   await send('new'); await sleep(500); check('the Home Tab has nothing to inspect', !(await (await click('more'), menu())).includes('Inspect page') || await ui.js(`[...document.querySelectorAll('.menu button.item')].find(b => b.textContent.includes('Inspect page')).disabled`)); await ui.js('closeMenu()'); await closed(); await send('close ' + await ui.js('state.active')); await sleep(500);
+  // --- links from other programs
+  const windows = async () => (await ask('titles')).titles.filter(t => t.endsWith(' - Charlotte')).length, count = await windows(), had = (await tabs()).length;
+  const link = async url => ask('again --link ' + url);
+  await link('http://localhost:8765/from-mail'); check('a link from another program opens in a tab here', await until(async () => (await tabs()).at(-1) === 'tab on|Page /from-mail') && (await tabs()).length === had + 1 && await windows() === count, [await tabs(), await ask('titles')]);
+  await send('show settings/system'); check('Settings tells if Charlotte is the default browser', await until(async () => /another browser|in Charlotte/.test(await h(`document.getElementById('isDefault').textContent`))), await h(`document.getElementById('isDefault').textContent`));
   await send('quit'); await until(() => exited, 5000); check('history goes when Charlotte closes', !visits().length, visits());
   } else if (half === 1) {
   // --- design
