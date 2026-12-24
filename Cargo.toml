@@ -1,6 +1,6 @@
 [package]
 name = "charlotte"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT"
 description = "A small Windows web browser built on WebView2"
