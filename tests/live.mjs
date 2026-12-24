@@ -567,10 +567,10 @@ try {
   // --- bookmarks
   const pressed = () => ui.js(`document.getElementById('star').getAttribute('aria-pressed')`);
   await click('star'); check('star saves', await until(async () => await pressed() === 'true'));
-  const film = () => ui.js(`(() => { const f = document.getElementById('crawl'), b = f?.getBoundingClientRect(), s = document.getElementById('star').getBoundingClientRect(); return f && { at: f.currentTime, error: f.error?.message, width: b.width, height: b.height, off: Math.abs(b.left + b.width / 2 - s.left - s.width / 2) + Math.abs(b.top - s.bottom), below: innerHeight - b.bottom }; })()`);
-  const crawl = await until(async () => { const f = await film(); return f?.at > 1.5 && f; }); check('a clip hangs from the star and plays', crawl && crawl.width > 20 && crawl.off < 2 && crawl.below >= -1, crawl || await film());
-  const alpha = await ui.js(`(() => { const c = document.createElement('canvas'), x = c.getContext('2d'), f = document.getElementById('crawl'); c.width = f.videoWidth; c.height = f.videoHeight; x.drawImage(f, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let clear = 0, solid = 0; for (let i = 3; i < d.length; i += 4) { clear += d[i] < 8; solid += d[i] > 200; } return [clear * 4 / d.length, solid]; })()`);
-  check('the page shows through around it', alpha?.[0] > .3 && alpha[1] > 50, alpha);
+  const film = () => ui.js(`(() => { const f = document.getElementById('crawl'), b = f?.getBoundingClientRect(), s = document.getElementById('star').getBoundingClientRect(); return f && { at: f.getAnimations()[0]?.currentTime / 1000, width: b.width, height: b.height, off: Math.abs(b.left + b.width / 2 - s.left - s.width / 2) + Math.abs(b.top - s.bottom), below: innerHeight - b.bottom }; })()`);
+  const crawl = await until(async () => { const f = await film(); return f?.at > 1.5 && f; }); check('a clip hangs from the star and plays', crawl && crawl.width > 50 && crawl.off < 2 && crawl.below >= -1, crawl || await film());
+  const alpha = await ui.js(`(async () => { const c = document.createElement('canvas'), x = c.getContext('2d'), f = new Image(); f.src = document.getElementById('crawl').style.backgroundImage.slice(5, -2); await f.decode(); c.width = f.width; c.height = f.height; x.drawImage(f, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let clear = 0, solid = 0; for (let i = 3; i < d.length; i += 4) { clear += d[i] < 8; solid += d[i] > 200; } return [clear * 4 / d.length, solid * 4 / d.length]; })()`);
+  check('the page shows through around it', alpha?.[0] > .3 && alpha[1] > .01, alpha);
   check('the clip goes away by itself', await until(async () => !await film(), 15000));
   const saved = file('bookmarks.json'), first = saved.data.items[0];
   check('bookmark file is versioned and complete', saved.version === 1 && first.title === 'Page /one' && first.url === 'http://localhost:8765/one' && first.added > 1.7e9 && first.icon.startsWith('data:image/png'), saved);

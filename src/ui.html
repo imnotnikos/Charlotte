@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Toolbar</title>
 <style>
   :root {
@@ -100,7 +100,7 @@
   #found .drop:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); }
   .menu { position: absolute; min-width: 220px; max-width: min(378px, 100vw - 12px); padding: 6px; overflow: hidden auto; scrollbar-width: thin; border: 1px solid var(--edge); border-radius: 10px; background: var(--menu); box-shadow: 0 4px 10px rgb(0 0 0 / .22); outline: 0; font-size: 14px; }
   .menu.wide { width: 340px; }
-  #crawl { position: absolute; translate: -50%; }
+  #crawl { position: absolute; aspect-ratio: 116 / 228; translate: -50%; background-size: 2000% 1000%; }
   .menu hr { height: 1px; margin: 6px -6px; border: 0; background: var(--edge); }
   .menu .item { display: flex; align-items: center; gap: 12px; width: 100%; height: 32px; padding: 0 10px; border-radius: 6px; text-align: left; }
   .menu .item:focus, .menu .item[aria-expanded=true] { outline: 0; background: color-mix(in srgb, var(--fg) 10%, transparent); }
@@ -398,22 +398,20 @@
   }
   function uncover() {
     const boxes = levels.map(({ menu }) => { const b = menu.getBoundingClientRect(); return [b.left - SHADOW, b.top, b.width + 2 * SHADOW, b.height + SHADOW]; });
-    if (film) { const b = film.getBoundingClientRect(); boxes.push([b.left, b.top, b.width, b.height]); }
+    if (film?.isConnected) { const b = film.getBoundingClientRect(); boxes.push([b.left, b.top, b.width, b.height]); }
     send('overlay ' + boxes.map(box => box.join(' ')).join(';'));
   }
-  /** Plays a clip that hangs from the star, over the page. The page may get no mouse meanwhile, so using it ends the clip. */
+  /** Plays a clip that hangs from the star, over the page: a sheet of 20 by 10 frames. The page may get no mouse meanwhile, so
+      using it ends the clip. */
   let film;
   function crawl(src) {
     if (still.matches) return;
     film?.remove();
-    const star = $('star').getBoundingClientRect(), clip = film = el('video', '');
+    const star = $('star').getBoundingClientRect(), clip = film = el('div', ''), sheet = new Image();
     const over = new AbortController(), on = (type, act) => addEventListener(type, act, { signal: over.signal });
     const done = () => { over.abort(); clearTimeout(stay); clip.remove(); if (film === clip) { film = null; uncover(); } };
     clip.id = 'crawl';
-    clip.muted = true;
-    clip.src = src;
-    clip.style.cssText = `left: ${star.left + star.width / 2}px; top: ${star.bottom}px; height: ${Math.min(114, innerHeight - star.bottom)}px`;
-    clip.onended = clip.onerror = done;
+    clip.style.cssText = `left: ${star.left + star.width / 2}px; top: ${star.bottom}px; height: min(114px, 100vh - ${star.bottom}px); background-image: url(${src})`;
     let stay, first; // Someone who just moves past, coming from the star, still sees it.
     on('pointermove', e => {
       const place = e.screenX + ' ' + e.screenY;
@@ -423,10 +421,15 @@
     on('pointerout', e => { if (!e.relatedTarget) stay = clearTimeout(stay); });
     on('pointerdown', e => { if (e.clientY > star.bottom) done(); });
     on('wheel', done);
-    clip.onplaying = () => requestAnimationFrame(() => requestAnimationFrame(() => { if (film === clip) uncover(); }));
-    document.body.append(clip);
     send('room');
-    clip.play().catch(done);
+    sheet.src = src;
+    sheet.decode().then(() => {
+      if (film !== clip) return;
+      document.body.append(clip);
+      const frames = Array.from({ length: 200 }, (_, i) => ({ backgroundPosition: `${i % 20 / 19 * 100}% ${Math.floor(i / 20) / 9 * 100}%`, easing: 'step-end' }));
+      clip.animate(frames, 3980).onfinish = done;
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (film === clip) uncover(); }));
+    }).catch(done);
   }
   function dropLevels(count) {
     clearTimeout(hover);

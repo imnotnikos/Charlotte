@@ -1845,8 +1845,8 @@ impl Browser {
                     let play = result.is_ok() && !self.fullscreen; // The toolbar, which plays it, is hidden then.
                     self.saved(result)?;
                     if play {
-                        let clip = BASE64_STANDARD.encode(include_bytes!("crawl.webm"));
-                        self.run_script(Ui::Toolbar, &format!("crawl('data:video/webm;base64,{clip}')"))?;
+                        let clip = BASE64_STANDARD.encode(include_bytes!("crawl.webp"));
+                        self.run_script(Ui::Toolbar, &format!("crawl('data:image/webp;base64,{clip}')"))?;
                     }
                     return Ok(());
                 }
