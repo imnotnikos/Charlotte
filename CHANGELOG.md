@@ -24,6 +24,7 @@
 - Inspect: right-click something on a page, or press F12 or Ctrl+Shift+I, for the engine's developer tools
 - Charlotte can be the default browser, from Settings under System and performance. Links from other programs open as tabs
   in the window you used last
+- A small spider comes down from the star when you bookmark a page
 - The toolbar and the Home Tab come back when their process ends
 - The tab bar only updates tabs that changed, and shows your choice at once. Opening, closing and moving tabs is animated
 - Drag tabs to reorder them. The tab menu can pin, mute, duplicate and reopen tabs, close the others, unload a tab now, or

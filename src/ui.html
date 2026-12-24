@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Toolbar</title>
 <style>
   :root {
@@ -100,6 +100,7 @@
   #found .drop:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); }
   .menu { position: absolute; min-width: 220px; max-width: min(378px, 100vw - 12px); padding: 6px; overflow: hidden auto; scrollbar-width: thin; border: 1px solid var(--edge); border-radius: 10px; background: var(--menu); box-shadow: 0 4px 10px rgb(0 0 0 / .22); outline: 0; font-size: 14px; }
   .menu.wide { width: 340px; }
+  #crawl { position: absolute; translate: -50%; }
   .menu hr { height: 1px; margin: 6px -6px; border: 0; background: var(--edge); }
   .menu .item { display: flex; align-items: center; gap: 12px; width: 100%; height: 32px; padding: 0 10px; border-radius: 6px; text-align: left; }
   .menu .item:focus, .menu .item[aria-expanded=true] { outline: 0; background: color-mix(in srgb, var(--fg) 10%, transparent); }
@@ -393,7 +394,39 @@
     dropLevels(0);
     turn++;
     document.body.classList.remove('open');
-    send('overlay');
+    uncover();
+  }
+  function uncover() {
+    const boxes = levels.map(({ menu }) => { const b = menu.getBoundingClientRect(); return [b.left - SHADOW, b.top, b.width + 2 * SHADOW, b.height + SHADOW]; });
+    if (film) { const b = film.getBoundingClientRect(); boxes.push([b.left, b.top, b.width, b.height]); }
+    send('overlay ' + boxes.map(box => box.join(' ')).join(';'));
+  }
+  /** Plays a clip that hangs from the star, over the page. The page may get no mouse meanwhile, so using it ends the clip. */
+  let film;
+  function crawl(src) {
+    if (still.matches) return;
+    film?.remove();
+    const star = $('star').getBoundingClientRect(), clip = film = el('video', '');
+    const over = new AbortController(), on = (type, act) => addEventListener(type, act, { signal: over.signal });
+    const done = () => { over.abort(); clearTimeout(stay); clip.remove(); if (film === clip) { film = null; uncover(); } };
+    clip.id = 'crawl';
+    clip.muted = true;
+    clip.src = src;
+    clip.style.cssText = `left: ${star.left + star.width / 2}px; top: ${star.bottom}px; height: ${Math.min(114, innerHeight - star.bottom)}px`;
+    clip.onended = clip.onerror = done;
+    let stay, first; // Someone who just moves past, coming from the star, still sees it.
+    on('pointermove', e => {
+      const place = e.screenX + ' ' + e.screenY;
+      if (place === (first ??= place)) return; // The clip came under a mouse that doesn't move.
+      if (e.clientY > star.bottom) stay ??= setTimeout(done, 150); else stay = clearTimeout(stay);
+    });
+    on('pointerout', e => { if (!e.relatedTarget) stay = clearTimeout(stay); });
+    on('pointerdown', e => { if (e.clientY > star.bottom) done(); });
+    on('wheel', done);
+    clip.onplaying = () => requestAnimationFrame(() => requestAnimationFrame(() => { if (film === clip) uncover(); }));
+    document.body.append(clip);
+    send('room');
+    clip.play().catch(done);
   }
   function dropLevels(count) {
     clearTimeout(hover);
@@ -463,12 +496,12 @@
   /** Uncovers the menus once they are on the screen. Any earlier, the user would see an empty or half-drawn box. */
   function showLevels() {
     const now = ++turn, big = () => innerHeight >= room - 2;
-    const uncover = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const show = () => requestAnimationFrame(() => requestAnimationFrame(() => {
       if (now !== turn || !levels.length) return;
-      send('overlay ' + levels.map(({ menu }) => { const b = menu.getBoundingClientRect(); return [b.left - SHADOW, b.top, b.width + 2 * SHADOW, b.height + SHADOW].join(' '); }).join(';'));
+      uncover();
     }));
-    if (big()) return uncover();
-    addEventListener('resize', function grown() { if (big() || now !== turn) { removeEventListener('resize', grown); uncover(); } });
+    if (big()) return show();
+    addEventListener('resize', function grown() { if (big() || now !== turn) { removeEventListener('resize', grown); show(); } });
   }
   function menuRow(item, depth) {
     if (item.downloads) { const box = el('div', 'downloads'); drawDownloads(box); return box; }

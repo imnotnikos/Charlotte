@@ -1842,7 +1842,13 @@ impl Browser {
                     let title = if tab.title.is_empty() { url.clone() } else { tab.title.clone() };
                     let icon = tab.icon.clone();
                     let result = self.bookmarks.edit(|b| b.add(&title, &url, &icon));
-                    return self.saved(result);
+                    let play = result.is_ok() && !self.fullscreen; // The toolbar, which plays it, is hidden then.
+                    self.saved(result)?;
+                    if play {
+                        let clip = BASE64_STANDARD.encode(include_bytes!("crawl.webm"));
+                        self.run_script(Ui::Toolbar, &format!("crawl('data:video/webm;base64,{clip}')"))?;
+                    }
+                    return Ok(());
                 }
             }
             "removeBookmark" => {
