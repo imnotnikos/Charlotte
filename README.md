@@ -79,6 +79,7 @@ To build the installer for other PCs, `dist\Charlotte-Setup.exe`, run `powershel
 | Ctrl+H | History |
 | Ctrl+J / Ctrl+P | Downloads / print |
 | Shift+Esc | Browser task manager |
+| F12 or Ctrl+Shift+I | Inspect the page |
 | F9 | Wiki Mode |
 | F11 | Full screen |
 

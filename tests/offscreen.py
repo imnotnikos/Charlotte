@@ -33,6 +33,10 @@ for line in sys.stdin:
             h, t = main(); w, c, p = W.RECT(), W.RECT(), W.POINT(0, 0); u.GetWindowRect(h, C.byref(w)); u.GetClientRect(h, C.byref(c)); u.ClientToScreen(h, C.byref(p))
             say({'title': t, 'window': [w.left, w.top, w.right, w.bottom], 'client': [p.x, p.y, p.x + c.right, p.y + c.bottom], 'zoomed': bool(u.IsZoomed(h)), 'iconic': bool(u.IsIconic(h)), 'dpi': u.GetDpiForWindow(h), 'work': work(), 'screen': [u.GetSystemMetrics(0), u.GetSystemMetrics(1)]})
         elif a[0] == 'titles': say({'titles': [t for h, t, c in windows(True) if t]})  # also the engine's own windows
+        elif a[0] == 'last':  # chooses the last line of the engine's own menu over a page
+            h = next(h for h, t, c in windows(True) if c == 'Chrome_WidgetWin_1' and not t)
+            for key in (0x26, 0x0D): u.PostMessageW(h, 0x100, key, 1); time.sleep(.1)
+            say({'ok': 1})
         elif a[0] == 'move': u.SetWindowPos(main()[0], None, *map(int, a[1:]), 0x14); say({'ok': 1})
         elif a[0] == 'kill': k.TerminateProcess(W.HANDLE(pi.p), 1); say({'ok': 1})
         elif a[0] == 'restore': u.ShowWindow(main()[0], 9); say({'ok': 1})

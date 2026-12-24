@@ -74,7 +74,9 @@ class Page {
   async cmd(method, params = {}) { await this.ready; const id = ++this.n; this.ws.send(JSON.stringify({ id, method, params }));
     return Promise.race([new Promise(r => this.wait.set(id, r)), sleep(8000).then(() => ({ timeout: method }))]); }
   async js(expression) { const r = await this.cmd('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: false }); return r.result?.result?.value ?? r.result?.exceptionDetails?.text ?? r.timeout; }
-  async click(x, y) { for (const type of ['mousePressed', 'mouseReleased']) await this.cmd('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); }
+  // Until the first picture of a page is on the screen, the engine drops clicks.
+  async drawn() { if (this.never) return; this.never = !await until(() => this.js(`performance.getEntriesByType('paint').length > 0`), 5000); if (this.never) console.log('INFO nothing drawn in', await this.js('document.title')); }
+  async click(x, y) { await this.drawn(); for (const type of ['mousePressed', 'mouseReleased']) await this.cmd('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); }
 }
 let pass = 0, fail = 0;
 const check = (name, ok, extra = '') => { ok ? pass++ : fail++; console.log(ok ? 'PASS' : 'FAIL', name, ok ? '' : JSON.stringify(extra)); };
@@ -119,6 +121,7 @@ try {
   const url = () => ui.js(`document.getElementById('url').value`);
   const send = m => ui.js(`window.ipc.postMessage(${JSON.stringify(m)})`);
   const one = await open('/one');
+  await ui.drawn(); await one.drawn();
   check('startup address opens', await until(async () => (await url()).includes('8765/one')), await url());
   check('tab title shown', await until(async () => (await tabs())[0].includes('Page /one')), await tabs());
 
@@ -527,6 +530,15 @@ try {
   await keep('30'); check('after a month', !visits().includes('https://year.example/') && visits().includes('https://days.example/'), visits());
   await keep('3'); check('after three days', !visits().includes('https://days.example/') && visits().length > 0, visits());
   await keep('close'); check('not before closing', visits().length > 0);
+  // --- inspect
+  const inspected = await nav('/inspected'), tools = async () => (await ask('titles')).titles?.find(t => /DevTools/.test(t));
+  // The chosen line of its Elements panel, which is deep inside its own elements.
+  const chosen = async () => { const t = (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()).find(t => t.url.startsWith('devtools://')); return t && new Page(t).js(`(function find(root) { for (const e of root.querySelectorAll('*')) { if (e.matches('.elements-disclosure li.selected')) return e.innerText.replaceAll('\u200b', ''); const inside = e.shadowRoot && find(e.shadowRoot); if (inside) return inside; } })(document)`); };
+  await inspected.drawn(); for (const type of ['mousePressed', 'mouseReleased']) await inspected.cmd('Input.dispatchMouseEvent', { type, x: 50, y: 85, button: 'right', clickCount: 1 });
+  await sleep(1000); await until(async () => (await ask('last')).ok);
+  check('Inspect in the menu of a page opens the developer tools', await until(tools), await ask('titles'));
+  check('and shows what was clicked', await until(async () => (await chosen())?.includes('id="p"'), 15000), await chosen());
+  await send('new'); await sleep(500); check('the Home Tab has nothing to inspect', !(await (await click('more'), menu())).includes('Inspect page') || await ui.js(`[...document.querySelectorAll('.menu button.item')].find(b => b.textContent.includes('Inspect page')).disabled`)); await ui.js('closeMenu()'); await closed(); await send('close ' + await ui.js('state.active')); await sleep(500);
   await send('quit'); await until(() => exited, 5000); check('history goes when Charlotte closes', !visits().length, visits());
   } else if (half === 1) {
   // --- design
@@ -569,7 +581,7 @@ try {
   await click('list'); const open1 = await menu(); check('tab list menu', String(open1) === 'Page /one', open1);
   await ui.js('closeMenu()'); check('closed menu gives the page its space back', await closed());
   await click('more'); const more = await menu();
-  check('main menu', more?.length === 15 && more.includes('New private window') && more.includes('Browser task manager') && more.includes('Split screen') && more.includes('Find on page'), more);
+  check('main menu', more?.length === 16 && more.includes('Inspect page') && more.includes('New private window') && more.includes('Browser task manager') && more.includes('Split screen') && more.includes('Find on page'), more);
   const fit = await until(async () => { const m = await ui.js(`(() => { const b = document.querySelector('.menu').getBoundingClientRect(); return { left: b.left, right: innerWidth - b.right, top: b.top, bottom: innerHeight - b.bottom, height: innerHeight } })()`); return m.height > 200 && m; });
   check('menu stays inside the window', fit && fit.left > 0 && fit.right >= 6 && fit.top > 70 && fit.bottom >= 6, fit);
   if (process.env.SHOTS) { await sleep(500); console.log('INFO shot', await ask('shot ' + path.join(process.env.SHOTS, 'menu.png').replaceAll('\\', '/'))); }

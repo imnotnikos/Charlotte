@@ -238,6 +238,8 @@ Charlotte adds two of its own: `charlotte.exe` and the toolbar page.
   page may be the reason. A second crash there ends Charlotte with a message, so it can't go on forever
 - [x] "Browser task manager" in the "..." menu, with Shift+Esc like Edge. It's the engine's own window, which names the tab
   of each process and has "End task", so Charlotte doesn't need its own
+- [x] Inspect, in the menu of a page, in the "..." menu, and on F12 and Ctrl+Shift+I. These are the engine's own developer
+  tools, in a window of their own. They stay off for the browser's own pages
 - [x] Everything hidden is in efficiency mode, including the Home Tab: all hidden page processes were idle and "eco"
 - [x] The spare process is on, and holds 3 MB, so it stays
 - [x] The back/forward cache is left as the engine has it. Turning it off changed neither the memory after six pages (247 and

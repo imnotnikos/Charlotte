@@ -21,6 +21,7 @@
 - When the computer runs short of memory, only one background tab stays loaded
 - Typing completes to the visited site you use most. Visited sites are listed first and can be removed with X or Shift+Delete
 - "Browser task manager" in the menu and on Shift+Esc
+- Inspect: right-click something on a page, or press F12 or Ctrl+Shift+I, for the engine's developer tools
 - The toolbar and the Home Tab come back when their process ends
 - The tab bar only updates tabs that changed, and shows your choice at once. Opening, closing and moving tabs is animated
 - Drag tabs to reorder them. The tab menu can pin, mute, duplicate and reopen tabs, close the others, unload a tab now, or

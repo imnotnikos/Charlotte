@@ -54,8 +54,8 @@ use vault::Vault;
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     Win32::UI::Input::KeyboardAndMouse::{
-        GetKeyState, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F4, VK_F5, VK_F6, VK_F9, VK_F11, VK_HOME, VK_LEFT, VK_MENU,
-        VK_NEXT, VK_PRIOR, VK_RIGHT, VK_SHIFT, VK_TAB,
+        GetKeyState, VK_CONTROL, VK_DELETE, VK_ESCAPE, VK_F4, VK_F5, VK_F6, VK_F9, VK_F11, VK_F12, VK_HOME, VK_LEFT,
+        VK_MENU, VK_NEXT, VK_PRIOR, VK_RIGHT, VK_SHIFT, VK_TAB,
     },
     Win32::{Foundation::HWND, System::Com::IStream},
     core::{BOOL, HSTRING, Interface, PWSTR},
@@ -632,6 +632,7 @@ impl Browser {
             .with_bounds(bounds(area))
             .with_visible(false)
             .with_hotkeys_zoom(true)
+            .with_devtools(true) // Only for sites. The browser's own pages can control it.
             .with_document_title_changed_handler(move |title| send(&titles, Msg::Title(id, title)))
             .with_on_page_load_handler(move |event, _| {
                 send(&loads, Msg::Loading(id, matches!(event, PageLoadEvent::Started)))
@@ -1796,6 +1797,9 @@ impl Browser {
             }
             "print" if !tab.home => page.map_or(Ok(()), |page| page.print())?,
 
+            // The engine's own developer tools, in a window of their own.
+            "inspect" if !tab.home => page.map_or(Ok(()), |page| unsafe { page.webview().OpenDevToolsWindow() })?,
+
             // The engine's own window: memory, processor and network use of every tab and process.
             "tasks" => unsafe { self.toolbar.webview().cast::<ICoreWebView2_6>()?.OpenTaskManagerWindow()? },
 
@@ -2239,6 +2243,7 @@ impl Browser {
                     .enabled(web),
                 Item::line(),
                 Item::new("tasks", "Browser task manager", "tasks").keys("Shift+Esc"),
+                Item::new("code", "Inspect page", "inspect").keys("F12").enabled(web),
                 Item::new("gear", "Settings", "show settings"),
             ],
         })
@@ -2517,6 +2522,7 @@ fn connect_keys(view: &WebView, proxy: &EventLoopProxy<Msg>) -> AnyResult {
         const F5: u32 = VK_F5.0 as u32;
         const F9: u32 = VK_F9.0 as u32;
         const F11: u32 = VK_F11.0 as u32;
+        const F12: u32 = VK_F12.0 as u32;
         const F4: u32 = VK_F4.0 as u32;
         const F6: u32 = VK_F6.0 as u32;
         const LEFT: u32 = VK_LEFT.0 as u32;
@@ -2540,12 +2546,13 @@ fn connect_keys(view: &WebView, proxy: &EventLoopProxy<Msg>) -> AnyResult {
             (false, true, false, ESCAPE) => run("tasks"),
             (false, false, false, F9) => run("wiki"),
             (false, false, false, F11) => run("fullscreen"),
-            (true, true, false, 0x42) => run("toggleBar"), // B
-            (true, true, false, 0x4F) => run("manage"),    // O
-            (true, false, false, 0x52) | (false, false, false, F5) => Msg::Reload, // R
-            (true, true, false, 0x54) => run("reopen"),    // T
-            (true, true, false, 0x4B) => run("duplicate"), // K
-            (true, true, false, 0x57) => run("quit"),      // W
+            (false, false, false, F12) | (true, true, false, 0x49) => run("inspect"), // I
+            (true, true, false, 0x42) => run("toggleBar"),                            // B
+            (true, true, false, 0x4F) => run("manage"),                               // O
+            (true, false, false, 0x52) | (false, false, false, F5) => Msg::Reload,    // R
+            (true, true, false, 0x54) => run("reopen"),                               // T
+            (true, true, false, 0x4B) => run("duplicate"),                            // K
+            (true, true, false, 0x57) => run("quit"),                                 // W
             (true, true, false, DELETE) => run("show settings/privacy"),
             (true, false, false, F4) => Msg::CloseActive,
             (false, false, false, F6) | (false, false, true, 0x44) => Msg::FocusAddress, // D
